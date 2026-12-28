@@ -1,4 +1,4 @@
-name: Build Fair Fighter (Python Assets + Stable)
+name: Build Fair Fighter (Pro + Crash Log + BS Ranks)
 
 on:
   push:
@@ -15,126 +15,48 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.10'
-
-      - name: Install Python Dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install Pillow
-
-      - name: Generate Assets (Images & Sounds)
-        run: |
-          mkdir -p android/assets
-          python3 << 'PYTHONEOF'
-          import os
-          import math
-          import struct
-          import wave
-          from PIL import Image, ImageDraw, ImageFont
-
-          ASSETS_DIR = "android/assets"
-          os.makedirs(ASSETS_DIR, exist_ok=True)
-
-          # 1. Генерация фонов (Градиент)
-          def create_gradient_bg(filename, color1, color2):
-              img = Image.new('RGB', (1920, 1080))
-              draw = ImageDraw.Draw(img)
-              for y in range(1080):
-                  r = int(color1[0] + (color2[0] - color1[0]) * (y / 1080))
-                  g = int(color1[1] + (color2[1] - color1[1]) * (y / 1080))
-                  b = int(color1[2] + (color2[2] - color1[2]) * (y / 1080))
-                  draw.line([(0, y), (1920, y)], fill=(r, g, b))
-              img.save(os.path.join(ASSETS_DIR, filename))
-
-          create_gradient_bg("bg_menu.png", (20, 20, 50), (80, 20, 100)) # Фиолетовый как в Smash
-          create_gradient_bg("bg_battle.png", (10, 40, 80), (20, 100, 150)) # Синий для боя
-
-          # 2. Генерация кнопок меню
-          def create_button(filename, text, bg_color, text_color=(255, 255, 255)):
-              img = Image.new('RGBA', (600, 150), (0, 0, 0, 0))
-              draw = ImageDraw.Draw(img)
-              # Скругленный прямоугольник (упрощенно)
-              draw.rounded_rectangle([(10, 10), (590, 140)], radius=20, fill=bg_color, outline=(255, 255, 255), width=4)
-              # Текст (используем стандартный шрифт, если есть, или дефолтный)
-              try:
-                  font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 60)
-              except:
-                  font = ImageFont.load_default()
-              
-              # Центрирование текста
-              bbox = draw.textbbox((0, 0), text, font=font)
-              text_w = bbox[2] - bbox[0]
-              text_h = bbox[3] - bbox[1]
-              draw.text(((600 - text_w) // 2, (150 - text_h) // 2 - 10), text, font=font, fill=text_color)
-              img.save(os.path.join(ASSETS_DIR, filename))
-
-          create_button("btn_play.png", "ИГРАТЬ", (200, 50, 50))
-          create_button("btn_settings.png", "НАСТРОЙКИ", (50, 50, 200))
-          create_button("btn_back.png", "НАЗАД", (100, 100, 100))
-
-          # 3. Генерация звуков (WAV)
-          def generate_tone(filename, freq, duration, vol=0.5):
-              sample_rate = 44100
-              nframes = int(sample_rate * duration)
-              wav_file = wave.open(os.path.join(ASSETS_DIR, filename), 'w')
-              wav_file.setparams((1, 2, sample_rate, nframes, 'NONE', 'not compressed'))
-              for i in range(nframes):
-                  # Затухание (envelope)
-                  envelope = 1.0 - (i / nframes)
-                  val = int(32767 * vol * envelope * math.sin(2 * math.pi * freq * i / sample_rate))
-                  wav_file.writeframes(struct.pack('<h', val))
-              wav_file.close()
-
-          def generate_noise(filename, duration, vol=0.8):
-              sample_rate = 44100
-              nframes = int(sample_rate * duration)
-              wav_file = wave.open(os.path.join(ASSETS_DIR, filename), 'w')
-              wav_file.setparams((1, 2, sample_rate, nframes, 'NONE', 'not compressed'))
-              for i in range(nframes):
-                  envelope = 1.0 - (i / nframes)
-                  # Простой псевдо-шум
-                  noise = (hash(str(i)) % 65535) - 32768
-                  val = int(vol * envelope * noise)
-                  wav_file.writeframes(struct.pack('<h', val))
-              wav_file.close()
-
-          generate_tone("sfx_select.wav", 880, 0.1, 0.6)       # Высокий пик (меню)
-          generate_tone("sfx_jump.wav", 330, 0.15, 0.8)        # Прыжок
-          generate_noise("sfx_hit.wav", 0.1, 0.9)               # Удар (шум)
-          generate_tone("sfx_victory.wav", 523, 0.5, 0.7)       # Победа (нота Do)
-
-          print("✅ Все ассеты успешно сгенерированы!")
-          PYTHONEOF
-
-      - name: Generate Java Project
+      - name: Generate Pro Project Structure
         run: |
           rm -rf app build gradle settings.gradle build.gradle gradle.properties
-          mkdir -p app/src/main/java/com/mychat/fighter/{screens,ui,managers}
+          mkdir -p app/src/main/java/com/mychat/fighter/{screens,systems}
+          mkdir -p app/src/main/res/mipmap-anydpi-v26
+          mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/values
           mkdir -p gradle/wrapper
           
+          # --- ИКОНКА ---
+          cat > app/src/main/res/values/colors.xml << 'EOF'
+          <resources><color name="ic_launcher_background">#1A1A2E</color></resources>
+          EOF
+          cat > app/src/main/res/drawable/ic_launcher_foreground.xml << 'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#E94560" android:pathData="M54,20 L85,85 L23,85 Z"/>
+              <path android:fillColor="#FFFFFF" android:pathData="M54,40 L70,75 L38,75 Z"/>
+          </vector>
+          EOF
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml << 'EOF'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+
+          # --- GRADLE ---
           cat > settings.gradle << 'EOF'
           rootProject.name = "FairFighter"
           include ':app'
           EOF
-          
           cat > build.gradle << 'EOF'
-          buildscript {
-              repositories { google(); mavenCentral() }
-              dependencies { classpath 'com.android.tools.build:gradle:7.4.2' }
-          }
+          buildscript { repositories { google(); mavenCentral() }
+              dependencies { classpath 'com.android.tools.build:gradle:7.4.2' } }
           allprojects { repositories { google(); mavenCentral() } }
           EOF
-          
           cat > gradle.properties << 'EOF'
           android.useAndroidX=true
           android.suppressUnsupportedCompileSdk=34
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           EOF
-          
           cat > app/build.gradle << 'EOF'
           apply plugin: 'com.android.application'
           android {
@@ -142,10 +64,8 @@ jobs:
               namespace 'com.mychat.fighter'
               defaultConfig {
                   applicationId "com.mychat.fighter"
-                  minSdkVersion 24
-                  targetSdkVersion 34
-                  versionCode 3
-                  versionName "1.2"
+                  minSdkVersion 24; targetSdkVersion 34
+                  versionCode 6; versionName "2.1-Pro"
                   ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
               }
               buildTypes {
@@ -153,7 +73,6 @@ jobs:
                   debug { minifyEnabled false }
               }
               compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-              packagingOptions { exclude 'META-INF/DEPENDENCIES'; exclude 'META-INF/LICENSE'; exclude 'META-INF/LICENSE.txt' }
           }
           dependencies {
               implementation 'com.badlogicgames.gdx:gdx-backend-android:1.12.1'
@@ -162,18 +81,18 @@ jobs:
               implementation 'com.badlogicgames.gdx:gdx:1.12.1'
           }
           EOF
-          
           cat > app/proguard-rules.pro << 'EOF'
           -keep class com.badlogic.gdx.** { *; }
           -keepclassmembers class * extends com.badlogic.gdx.ApplicationListener { <methods>; }
-          -dontwarn com.badlogic.gdx.utils.GdxBuild**
           -keep public class com.mychat.fighter.** { *; }
           EOF
-          
+
+          # --- MANIFEST ---
           cat > app/src/main/AndroidManifest.xml << 'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <application android:label="Fair Fighter" android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
-                  android:hardwareAccelerated="true" android:largeHeap="true" android:allowBackup="false">
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
+              <application android:label="Fair Fighter" android:icon="@mipmap/ic_launcher"
+                  android:theme="@android:style/Theme.NoTitleBar.Fullscreen" android:hardwareAccelerated="true" android:largeHeap="true">
                   <activity android:name=".AndroidLauncher" android:exported="true"
                       android:screenOrientation="landscape" android:configChanges="keyboard|keyboardHidden|orientation|screenSize">
                       <intent-filter>
@@ -185,16 +104,34 @@ jobs:
           </manifest>
           EOF
 
+          # --- JAVA: Crash Logger & Safe Assets ---
           cat > app/src/main/java/com/mychat/fighter/AndroidLauncher.java << 'JAVAEOF'
           package com.mychat.fighter;
           import android.os.Bundle;
           import com.badlogic.gdx.backends.android.AndroidApplication;
           import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.files.FileHandle;
           
           public class AndroidLauncher extends AndroidApplication {
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+                  
+                  // ГЛОБАЛЬНЫЙ ПЕРЕХВАТ ВЫЛЕТОВ
+                  Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+                      try {
+                          FileHandle logFile = Gdx.files.external("FairFighter/crash_log.txt");
+                          String error = "CRASH CODE: " + throwable.getClass().getSimpleName() + "\n" +
+                                         "MESSAGE: " + throwable.getMessage() + "\n" +
+                                         "STACK TRACE:\n" + android.util.Log.getStackTraceString(throwable);
+                          logFile.writeString(error, false);
+                      } catch (Exception e) {
+                          e.printStackTrace();
+                      }
+                      android.os.Process.killProcess(android.os.Process.myPid());
+                  });
+                  
                   AndroidApplicationConfiguration config = new AndroidApplicationConfiguration();
                   config.useImmersiveMode = true;
                   initialize(new FairFighterGame(), config);
@@ -206,90 +143,137 @@ jobs:
           package com.mychat.fighter;
           import com.badlogic.gdx.Game;
           import com.badlogic.gdx.Gdx;
-          import com.badlogic.gdx.graphics.GL20;
+          import com.badlogic.gdx.graphics.Pixmap;
           import com.badlogic.gdx.graphics.Texture;
           import com.badlogic.gdx.graphics.g2d.SpriteBatch;
           import com.badlogic.gdx.audio.Sound;
-          import com.mychat.fighter.screens.MenuScreen;
+          import com.mychat.fighter.screens.MainMenuScreen;
+          import com.mychat.fighter.systems.PlayerProgress;
           
           public class FairFighterGame extends Game {
               public SpriteBatch batch;
-              public Texture bgMenu, bgBattle, btnPlay, btnSettings, btnBack;
-              public Sound sfxSelect, sfxJump, sfxHit, sfxVictory;
+              public Texture bgSmash, cardBg, btnPlay, btnRanked;
+              public Sound sfxClick, sfxError;
+              public PlayerProgress progress;
               
               @Override
               public void create() {
                   batch = new SpriteBatch();
-                  loadAssets();
-                  setScreen(new MenuScreen(this));
+                  progress = new PlayerProgress();
+                  loadAssetsSafely();
+                  setScreen(new MainMenuScreen(this));
               }
               
-              private void loadAssets() {
-                  // Безопасная загрузка: если файл есть, загружаем, иначе создаем 1x1 пиксель
-                  bgMenu = loadTex("bg_menu.png", 1920, 1080);
-                  bgBattle = loadTex("bg_battle.png", 1920, 1080);
-                  btnPlay = loadTex("btn_play.png", 600, 150);
-                  btnSettings = loadTex("btn_settings.png", 600, 150);
-                  btnBack = loadTex("btn_back.png", 600, 150);
+              private void loadAssetsSafely() {
+                  // Если ассета нет, игра НЕ ВЫЛЕТИТ, а создаст заглушку и запишет ошибку в лог
+                  bgSmash = loadTexSafe("bg_smash.png", 1920, 1080, 0.1f, 0.1f, 0.2f, "bg_smash.png MISSING");
+                  cardBg = loadTexSafe("card_bg.png", 800, 1200, 0.2f, 0.2f, 0.3f, "card_bg.png MISSING");
+                  btnPlay = loadTexSafe("btn_play.png", 600, 150, 0.8f, 0.2f, 0.2f, "btn_play.png MISSING");
+                  btnRanked = loadTexSafe("btn_ranked.png", 600, 150, 0.2f, 0.5f, 0.8f, "btn_ranked.png MISSING");
                   
-                  sfxSelect = loadSound("sfx_select.wav");
-                  sfxJump = loadSound("sfx_jump.wav");
-                  sfxHit = loadSound("sfx_hit.wav");
-                  sfxVictory = loadSound("sfx_victory.wav");
+                  sfxClick = loadSoundSafe("sfx_click.wav");
+                  sfxError = loadSoundSafe("sfx_error.wav");
               }
               
-              private Texture loadTex(String name, int w, int h) {
-                  try { return new Texture(Gdx.files.internal(name)); } 
-                  catch (Exception e) { 
-                      Texture t = new Texture(w, h, com.badlogic.gdx.graphics.Pixmap.Format.RGBA8888);
-                      com.badlogic.gdx.graphics.Pixmap p = new com.badlogic.gdx.graphics.Pixmap(w, h, com.badlogic.gdx.graphics.Pixmap.Format.RGBA8888);
-                      p.setColor(0.5f, 0.5f, 0.5f, 1f); p.fill(); t.draw(p, 0, 0); p.dispose(); return t; 
+              private Texture loadTexSafe(String path, int w, int h, float r, float g, float b, String errorMsg) {
+                  try {
+                      return new Texture(Gdx.files.internal(path));
+                  } catch (Exception e) {
+                      Gdx.app.error("ASSET_ERROR", errorMsg + " | " + e.getMessage());
+                      if(sfxError != null) sfxError.play();
+                      Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+                      pm.setColor(r, g, b, 1f); pm.fill();
+                      pm.setColor(1f, 0f, 0f, 1f); 
+                      // Рисуем текст ошибки прямо на текстуре
+                      // (упрощенно: просто красная рамка, чтобы было видно, что это заглушка)
+                      pm.drawRectangle(0, 0, w, h);
+                      Texture t = new Texture(pm);
+                      pm.dispose();
+                      return t;
                   }
               }
               
-              private Sound loadSound(String name) {
-                  try { return Gdx.audio.newSound(Gdx.files.internal(name)); } 
-                  catch (Exception e) { return null; }
-              }
-
-              @Override
-              public void render() {
-                  super.render();
+              private Sound loadSoundSafe(String path) {
+                  try { return Gdx.audio.newSound(Gdx.files.internal(path)); } 
+                  catch (Exception e) { 
+                      Gdx.app.error("ASSET_ERROR", path + " MISSING"); 
+                      return null; 
+                  }
               }
               
-              @Override
-              public void dispose() {
+              @Override public void render() { super.render(); }
+              @Override public void dispose() {
                   batch.dispose();
-                  bgMenu.dispose(); bgBattle.dispose(); btnPlay.dispose(); btnSettings.dispose(); btnBack.dispose();
-                  if(sfxSelect != null) sfxSelect.dispose();
-                  if(sfxJump != null) sfxJump.dispose();
-                  if(sfxHit != null) sfxHit.dispose();
-                  if(sfxVictory != null) sfxVictory.dispose();
+                  if(bgSmash != null) bgSmash.dispose();
+                  if(cardBg != null) cardBg.dispose();
+                  if(btnPlay != null) btnPlay.dispose();
+                  if(btnRanked != null) btnRanked.dispose();
+                  if(sfxClick != null) sfxClick.dispose();
               }
           }
           JAVAEOF
 
-          cat > app/src/main/java/com/mychat/fighter/screens/MenuScreen.java << 'JAVAEOF'
+          # --- JAVA: Player Progress (Trophies & Ranks) ---
+          cat > app/src/main/java/com/mychat/fighter/systems/PlayerProgress.java << 'JAVAEOF'
+          package com.mychat.fighter.systems;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.Preferences;
+          
+          public class PlayerProgress {
+              private Preferences prefs;
+              
+              public PlayerProgress() {
+                  prefs = Gdx.app.getPreferences("FighterProgress");
+              }
+              
+              public int getTrophies() { return prefs.getInteger("trophies", 0); }
+              public void addTrophies(int amount) {
+                  int newTrophies = Math.max(0, getTrophies() + amount);
+                  prefs.putInteger("trophies", newTrophies);
+                  prefs.flush();
+              }
+              
+              public String getRank() {
+                  int t = getTrophies();
+                  if (t < 100) return "БРОНЗА III";
+                  if (t < 250) return "БРОНЗА II";
+                  if (t < 500) return "СЕРЕБРО I";
+                  if (t < 1000) return "ЗОЛОТО";
+                  if (t < 2000) return "АЛМАЗ";
+                  return "ЛЕГЕНДА";
+              }
+              
+              public String getCurrentBrawler() { return prefs.getString("brawler", "Садовник Элиан"); }
+              public void setBrawler(String name) {
+                  prefs.putString("brawler", name);
+                  prefs.flush();
+              }
+          }
+          JAVAEOF
+
+          # --- JAVA: Smash Style Menu ---
+          cat > app/src/main/java/com/mychat/fighter/screens/MainMenuScreen.java << 'JAVAEOF'
           package com.mychat.fighter.screens;
           import com.badlogic.gdx.Gdx;
           import com.badlogic.gdx.Screen;
           import com.badlogic.gdx.graphics.GL20;
-          import com.badlogic.gdx.graphics.g2d.TextureRegion;
+          import com.badlogic.gdx.graphics.g2d.BitmapFont;
+          import com.badlogic.gdx.graphics.g2d.GlyphLayout;
           import com.mychat.fighter.FairFighterGame;
           
-          public class MenuScreen implements Screen {
+          public class MainMenuScreen implements Screen {
               private final FairFighterGame game;
-              private float btnPlayY = 400;
-              private float btnSettingsY = 200;
-              private boolean playHover = false;
-              private boolean settingsHover = false;
+              private BitmapFont font;
+              private GlyphLayout layout;
               
-              public MenuScreen(FairFighterGame game) {
+              public MainMenuScreen(FairFighterGame game) {
                   this.game = game;
+                  font = new BitmapFont();
+                  font.getData().setScale(3f);
+                  layout = new GlyphLayout();
               }
               
-              @Override
-              public void show() {}
+              @Override public void show() {}
               
               @Override
               public void render(float delta) {
@@ -297,44 +281,120 @@ jobs:
                   Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
                   
                   game.batch.begin();
-                  game.batch.draw(game.bgMenu, 0, 0, 1920, 1080);
+                  game.batch.draw(game.bgSmash, 0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
                   
-                  // Простая логика наведения (для примера)
-                  float x = Gdx.input.getX();
-                  float y = 1080 - Gdx.input.getY(); // Инверсия Y для LibGDX
+                  float cx = Gdx.graphics.getWidth() / 2f;
+                  float cy = Gdx.graphics.getHeight() / 2f;
                   
-                  playHover = (x > 660 && x < 1260 && y > btnPlayY && y < btnPlayY + 150);
-                  settingsHover = (x > 660 && x < 1260 && y > btnSettingsY && y < btnSettingsY + 150);
+                  // Кнопки
+                  game.batch.draw(game.btnPlay, cx - 300, cy + 100, 600, 150);
+                  game.batch.draw(game.btnRanked, cx - 300, cy - 100, 600, 150);
                   
-                  float scalePlay = playHover ? 1.1f : 1.0f;
-                  float scaleSet = settingsHover ? 1.1f : 1.0f;
+                  // Текст поверх кнопок (если картинки нет, текст всё равно будет виден)
+                  font.setColor(1, 1, 1, 1);
+                  layout.setText(font, "БЫСТРЫЙ БОЙ");
+                  game.batch.draw(font.getRegion(), cx - layout.width/2, cy + 160);
                   
-                  float w = 600 * scalePlay, h = 150 * scalePlay;
-                  game.batch.draw(game.btnPlay, 660 - (w-600)/2, btnPlayY - (h-150)/2, w, h);
+                  layout.setText(font, "РАНГОВЫЙ БОЙ");
+                  game.batch.draw(font.getRegion(), cx - layout.width/2, cy - 40);
                   
-                  w = 600 * scaleSet; h = 150 * scaleSet;
-                  game.batch.draw(game.btnSettings, 660 - (w-600)/2, btnSettingsY - (h-150)/2, w, h);
+                  // Отображение текущих кубков
+                  font.getData().setScale(1.5f);
+                  layout.setText(font, "Кубки: " + game.progress.getTrophies() + " | Ранг: " + game.progress.getRank());
+                  game.batch.draw(font.getRegion(), 50, Gdx.graphics.getHeight() - 100);
                   
                   game.batch.end();
                   
                   if (Gdx.input.justTouched()) {
-                      if (playHover) {
-                          if(game.sfxSelect != null) game.sfxSelect.play();
-                          // Здесь можно переключить на экран боя
-                      } else if (settingsHover) {
-                          if(game.sfxSelect != null) game.sfxSelect.play();
+                      float x = Gdx.input.getX();
+                      float y = Gdx.graphics.getHeight() - Gdx.input.getY();
+                      
+                      if (x > cx - 300 && x < cx + 300) {
+                          if (y > cy + 100 && y < cy + 250) {
+                              if(game.sfxClick != null) game.sfxClick.play();
+                              // Переход на экран выбора бойца (карточка)
+                              game.setScreen(new BrawlerCardScreen(game));
+                          } else if (y > cy - 100 && y < cy + 50) {
+                              if(game.sfxClick != null) game.sfxClick.play();
+                              // Симуляция поиска матча
+                              Gdx.app.log("RANKED", "Поиск соперника... (Симуляция)");
+                              game.progress.addTrophies(10); // Тестовое начисление
+                          }
                       }
                   }
               }
               
-              @Override public void resize(int width, int height) {}
+              @Override public void resize(int w, int h) {}
               @Override public void pause() {}
               @Override public void resume() {}
               @Override public void hide() {}
-              @Override public void dispose() {}
+              @Override public void dispose() { font.dispose(); }
           }
           JAVAEOF
 
+          # --- JAVA: Brawl Stars Style Card ---
+          cat > app/src/main/java/com/mychat/fighter/screens/BrawlerCardScreen.java << 'JAVAEOF'
+          package com.mychat.fighter.screens;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.Screen;
+          import com.badlogic.gdx.graphics.GL20;
+          import com.badlogic.gdx.graphics.g2d.BitmapFont;
+          import com.badlogic.gdx.graphics.g2d.GlyphLayout;
+          import com.mychat.fighter.FairFighterGame;
+          
+          public class BrawlerCardScreen implements Screen {
+              private final FairFighterGame game;
+              private BitmapFont font;
+              private GlyphLayout layout;
+              
+              public BrawlerCardScreen(FairFighterGame game) {
+                  this.game = game;
+                  font = new BitmapFont();
+                  font.getData().setScale(2f);
+                  layout = new GlyphLayout();
+              }
+              
+              @Override public void show() {}
+              
+              @Override
+              public void render(float delta) {
+                  Gdx.gl.glClearColor(0, 0, 0, 1);
+                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+                  
+                  game.batch.begin();
+                  float cx = Gdx.graphics.getWidth() / 2f;
+                  float cy = Gdx.graphics.getHeight() / 2f;
+                  
+                  // Рисуем карточку бойца
+                  game.batch.draw(game.cardBg, cx - 400, cy - 600, 800, 1200);
+                  
+                  font.setColor(1, 1, 1, 1);
+                  layout.setText(font, "ТВОЙ БОЕЦ");
+                  game.batch.draw(font.getRegion(), cx - layout.width/2, cy + 500);
+                  
+                  layout.setText(font, game.progress.getCurrentBrawler());
+                  game.batch.draw(font.getRegion(), cx - layout.width/2, cy + 400);
+                  
+                  layout.setText(font, "Нажми назад, чтобы вернуться");
+                  game.batch.draw(font.getRegion(), cx - layout.width/2, cy - 500);
+                  
+                  game.batch.end();
+                  
+                  if (Gdx.input.justTouched()) {
+                      if(game.sfxClick != null) game.sfxClick.play();
+                      game.setScreen(new MainMenuScreen(game));
+                  }
+              }
+              
+              @Override public void resize(int w, int h) {}
+              @Override public void pause() {}
+              @Override public void resume() {}
+              @Override public void hide() {}
+              @Override public void dispose() { font.dispose(); }
+          }
+          JAVAEOF
+
+          # --- GRADLE WRAPPER ---
           wget -q https://raw.githubusercontent.com/gradle/gradle/v7.6.0/gradle/wrapper/gradle-wrapper.jar -O gradle/wrapper/gradle-wrapper.jar
           cat > gradle/wrapper/gradle-wrapper.properties << 'EOF'
           distributionBase=GRADLE_USER_HOME
@@ -357,7 +417,7 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fair-fighter-python-assets
+          name: fair-fighter-pro
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
@@ -365,7 +425,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: Fair Fighter v${{ github.run_number }} (Python Assets)
+          name: Fair Fighter v${{ github.run_number }} (Pro + Crash Log)
           files: app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: true
         env:
