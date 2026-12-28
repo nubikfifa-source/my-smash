@@ -45,13 +45,13 @@ jobs:
           apply plugin: 'com.android.application'
           
           android {
-              compileSdkVersion 34
+              compileSdkVersion 33
               namespace 'com.mychat.fighter'
               
               defaultConfig {
                   applicationId "com.mychat.fighter"
                   minSdkVersion 24
-                  targetSdkVersion 34
+                  targetSdkVersion 33
                   versionCode 1
                   versionName "1.0"
                   ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
@@ -82,15 +82,12 @@ jobs:
               implementation 'com.badlogicgames.gdx:gdx-backend-android:1.12.1'
               implementation 'com.badlogicgames.gdx:gdx-platform:1.12.1:natives-armeabi-v7a'
               implementation 'com.badlogicgames.gdx:gdx-platform:1.12.1:natives-arm64-v8a'
-              implementation 'com.badlogicgames.gdx:gdx-controllers-android:1.9.13'
               implementation 'com.badlogicgames.gdx:gdx:1.12.1'
-              implementation 'com.badlogicgames.gdx:gdx-controllers:1.9.13'
           }
           EOF
           
           cat > app/proguard-rules.pro << 'EOF'
           -keep class com.badlogic.gdx.backends.android.** { *; }
-          -keep class com.badlogic.gdx.controllers.** { *; }
           -keepclassmembers class * extends com.badlogic.gdx.ApplicationListener { <methods>; }
           -dontwarn com.badlogic.gdx.utils.GdxBuild**
           -keepattributes *Annotation*
@@ -172,20 +169,14 @@ jobs:
           
           cat > app/src/main/java/com/mychat/fighter/input/InputManager.java << 'JAVAEOF'
           package com.mychat.fighter.input;
-          import com.badlogic.gdx.controllers.Controller;
-          import com.badlogic.gdx.controllers.Controllers;
           import com.badlogic.gdx.Input;
           import java.util.HashMap;
           import java.util.Map;
           
           public class InputManager {
-              private Controller activeController = null;
               private final Map<String, Boolean> buttonStates = new HashMap<>();
               
               public void init() {
-                  if (Controllers.getControllers().size > 0) {
-                      activeController = Controllers.getControllers().first();
-                  }
                   buttonStates.put("JUMP", false);
                   buttonStates.put("ATTACK", false);
                   buttonStates.put("SHIELD", false);
@@ -193,15 +184,10 @@ jobs:
               }
               
               public void update() {
-                  if (activeController != null) {
-                      buttonStates.put("JUMP", activeController.getButton(0));
-                      buttonStates.put("ATTACK", activeController.getButton(2));
-                      buttonStates.put("SHIELD", activeController.getButton(1));
-                      buttonStates.put("GRAB", activeController.getButton(3));
-                  } else {
-                      buttonStates.put("JUMP", com.badlogic.gdx.Gdx.input.isKeyPressed(Input.Keys.SPACE));
-                      buttonStates.put("ATTACK", com.badlogic.gdx.Gdx.input.isTouched());
-                  }
+                  buttonStates.put("JUMP", com.badlogic.gdx.Gdx.input.isKeyPressed(Input.Keys.SPACE));
+                  buttonStates.put("ATTACK", com.badlogic.gdx.Gdx.input.isTouched());
+                  buttonStates.put("SHIELD", com.badlogic.gdx.Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT));
+                  buttonStates.put("GRAB", com.badlogic.gdx.Gdx.input.isKeyPressed(Input.Keys.CONTROL_LEFT));
               }
               
               public boolean isPressed(String action) { 
