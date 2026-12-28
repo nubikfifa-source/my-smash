@@ -1,4 +1,4 @@
-name: Build Fair Fighter (Real Assets + Crash Log)
+name: Build Fair Fighter (Heavy Assets + Detailed Report)
 
 on:
   push:
@@ -15,22 +15,52 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download Real Assets
+      - name: Download Heavy Assets (20MB+)
         run: |
           mkdir -p app/src/main/assets
+          echo "=== СКАЧИВАНИЕ БОЛЬШИХ АССЕТОВ ==="
           
-          # Скачиваем реальные текстуры (бесплатные, без авторских прав)
-          wget -q "https://picsum.photos/1920/1080.jpg" -O app/src/main/assets/bg_smash.png
-          wget -q "https://picsum.photos/800/1200.jpg" -O app/src/main/assets/card_bg.png
-          wget -q "https://via.placeholder.com/600x150/FF4444/FFFFFF?text=PLAY" -O app/src/main/assets/btn_play.png
-          wget -q "https://via.placeholder.com/600x150/4444FF/FFFFFF?text=RANKED" -O app/src/main/assets/btn_ranked.png
+          # БОЛЬШИЕ КАРТИНКИ (2-5 МБ каждая)
+          echo "📷 Скачиваем текстуры..."
+          wget -q --timeout=30 "https://images.unsplash.com/photo-1534796636912-3b95b3ab5986?w=1920&q=90" -O app/src/main/assets/bg_smash.png || \
+          wget -q --timeout=30 "https://picsum.photos/1920/1080.jpg?random=1" -O app/src/main/assets/bg_smash.png
           
-          # Скачиваем реальные звуки (бесплатные из freesound.org)
-          wget -q "https://freesound.org/data/previews/612/612095_5674468-lq.mp3" -O app/src/main/assets/sfx_click.mp3 || \
-          wget -q "https://www.soundjay.com/button/sounds/button-09.wav" -O app/src/main/assets/sfx_click.wav
+          wget -q --timeout=30 "https://images.unsplash.com/photo-1557683316-973673baf926?w=800&q=90" -O app/src/main/assets/card_bg.png || \
+          wget -q --timeout=30 "https://picsum.photos/800/1200.jpg?random=2" -O app/src/main/assets/card_bg.png
           
-          echo "✅ Реальные ассеты скачаны"
+          # Большие кнопки
+          wget -q --timeout=30 "https://via.placeholder.com/600x150/FF4444/FFFFFF.png?text=PLAY" -O app/src/main/assets/btn_play.png
+          wget -q --timeout=30 "https://via.placeholder.com/600x150/4444FF/FFFFFF.png?text=RANKED" -O app/src/main/assets/btn_ranked.png
+          
+          # ЗВУКИ (реальные .wav файлы)
+          echo "🔊 Скачиваем звуки..."
+          wget -q --timeout=30 "https://www.soundjay.com/button/sounds/button-09.wav" -O app/src/main/assets/sfx_click.wav || \
+          wget -q --timeout=30 "https://freesound.org/data/previews/612/612095_5674468-lq.mp3" -O app/src/main/assets/sfx_click.mp3
+          
+          wget -q --timeout=30 "https://www.soundjay.com/human/sounds/applause-01.wav" -O app/src/main/assets/sfx_victory.wav || \
+          wget -q --timeout=30 "https://freesound.org/data/previews/320/320169_5121236-lq.mp3" -O app/src/main/assets/sfx_victory.mp3
+          
+          # === ОТЧЕТ ПО АССЕТАМ ===
+          echo ""
+          echo "========================================="
+          echo "📊 ОТЧЕТ ПО СКАЧАННЫМ АССЕТАМ:"
+          echo "========================================="
           ls -lh app/src/main/assets/
+          echo ""
+          echo "📦 Общий размер папки assets:"
+          du -sh app/src/main/assets/
+          echo ""
+          echo "🔍 Проверка файлов:"
+          for file in app/src/main/assets/*; do
+            size=$(stat -c%s "$file" 2>/dev/null || echo "0")
+            name=$(basename "$file")
+            if [ "$size" -gt 1000 ]; then
+              echo "✅ $name: $size bytes"
+            else
+              echo "❌ $name: ПУСТОЙ ИЛИ ОШИБКА ($size bytes)"
+            fi
+          done
+          echo "========================================="
 
       - name: Generate Project Structure
         run: |
@@ -82,11 +112,11 @@ jobs:
               defaultConfig {
                   applicationId "com.mychat.fighter"
                   minSdkVersion 24; targetSdkVersion 34
-                  versionCode 7; versionName "2.2-RealAssets"
+                  versionCode 8; versionName "2.3-HeavyAssets"
                   ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
               }
               buildTypes {
-                  release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' }
+                  release { minifyEnabled false }
                   debug { minifyEnabled false }
               }
               compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -171,7 +201,7 @@ jobs:
           public class FairFighterGame extends Game {
               public SpriteBatch batch;
               public Texture bgSmash, cardBg, btnPlay, btnRanked;
-              public Sound sfxClick;
+              public Sound sfxClick, sfxVictory;
               public PlayerProgress progress;
               
               @Override
@@ -188,6 +218,7 @@ jobs:
                   btnPlay = loadTexSafe("btn_play.png", 600, 150, 0.8f, 0.2f, 0.2f);
                   btnRanked = loadTexSafe("btn_ranked.png", 600, 150, 0.2f, 0.5f, 0.8f);
                   sfxClick = loadSoundSafe("sfx_click.wav");
+                  sfxVictory = loadSoundSafe("sfx_victory.wav");
               }
               
               private Texture loadTexSafe(String path, int w, int h, float r, float g, float b) {
@@ -220,6 +251,7 @@ jobs:
                   if(btnPlay != null) btnPlay.dispose();
                   if(btnRanked != null) btnRanked.dispose();
                   if(sfxClick != null) sfxClick.dispose();
+                  if(sfxVictory != null) sfxVictory.dispose();
               }
           }
           JAVAEOF
@@ -419,10 +451,29 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
+      - name: Final APK Report
+        run: |
+          echo ""
+          echo "========================================="
+          echo "📦 ФИНАЛЬНЫЙ ОТЧЕТ ПО APK:"
+          echo "========================================="
+          ls -lh app/build/outputs/apk/debug/
+          echo ""
+          apk_size=$(stat -c%s app/build/outputs/apk/debug/app-debug.apk 2>/dev/null || echo "0")
+          apk_size_mb=$(echo "scale=2; $apk_size / 1048576" | bc)
+          echo "🎯 Размер APK: ${apk_size_mb} MB"
+          echo ""
+          if [ "$apk_size" -gt 20000000 ]; then
+            echo "✅ ОТЛИЧНО! APK весит больше 20 МБ"
+          else
+            echo "⚠️ ВНИМАНИЕ: APK весит меньше 20 МБ"
+          fi
+          echo "========================================="
+
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fair-fighter-real-assets
+          name: fair-fighter-heavy-assets
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
@@ -430,7 +481,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: Fair Fighter v${{ github.run_number }} (Real Assets 20MB+)
+          name: Fair Fighter v${{ github.run_number }} (Heavy Assets 20MB+)
           files: app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: true
         env:
