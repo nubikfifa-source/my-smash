@@ -1,4 +1,4 @@
-name: Build Fighter APK (Verified Dependencies)
+name: Build Fighter APK
 
 on:
   push:
@@ -15,7 +15,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Generate Project with Verified LibGDX Versions
+      - name: Generate Project
         run: |
           rm -rf app build gradle settings.gradle build.gradle gradle.properties
           mkdir -p app/src/main/java/com/mychat/fighter/{ai,input}
@@ -82,9 +82,9 @@ jobs:
               implementation 'com.badlogicgames.gdx:gdx-backend-android:1.12.1'
               implementation 'com.badlogicgames.gdx:gdx-platform:1.12.1:natives-armeabi-v7a'
               implementation 'com.badlogicgames.gdx:gdx-platform:1.12.1:natives-arm64-v8a'
-              implementation 'com.badlogicgames.gdx:gdx-controllers-android:1.10.0'
+              implementation 'com.badlogicgames.gdx:gdx-controllers-android:1.9.13'
               implementation 'com.badlogicgames.gdx:gdx:1.12.1'
-              implementation 'com.badlogicgames.gdx:gdx-controllers:1.10.0'
+              implementation 'com.badlogicgames.gdx:gdx-controllers:1.9.13'
           }
           EOF
           
@@ -234,7 +234,7 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fair-fighter-verified
+          name: fair-fighter
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
@@ -242,7 +242,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: Fair Fighter v${{ github.run_number }} (VERIFIED)
+          name: Fair Fighter v${{ github.run_number }}
           files: app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: true
         env:
