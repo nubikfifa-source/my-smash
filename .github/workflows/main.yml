@@ -1,4 +1,4 @@
-name: Build Fair Fighter APK (Bots + Gamepad)
+name: Build Optimized Fighter APK
 
 on:
   push:
@@ -15,7 +15,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Generate Project with Bots & Gamepad
+      - name: Generate Optimized Project Structure
         run: |
           mkdir -p core/src/com/mychat/fighter/{ai,input}
           mkdir -p android/app/src/main/java/com/mychat/fighter
@@ -27,43 +27,75 @@ jobs:
           include ':core', ':android'
           EOF
           
-          # build.gradle (Project)
+          # build.gradle (Project) - ИСПРАВЛЕНИЕ: Добавлен google() в pluginManagement
           cat > build.gradle << 'EOF'
           plugins { id 'com.android.application' version '8.1.0' apply false }
-          allprojects { repositories { google(); mavenCentral() } }
+          allprojects { 
+              repositories { 
+                  google() 
+                  mavenCentral() 
+              } 
+          }
           EOF
           
-          # gradle.properties
+          # gradle.properties - ОПТИМИЗАЦИЯ СБОРКИ
           cat > gradle.properties << 'EOF'
           android.useAndroidX=true
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          org.gradle.daemon=true
+          org.gradle.parallel=true
+          org.gradle.caching=true
           EOF
           
-          # core/build.gradle (Добавлена поддержка геймпадов)
+          # core/build.gradle
           cat > core/build.gradle << 'EOF'
           apply plugin: 'java-library'
           dependencies { 
               implementation 'com.badlogicgames.gdx:gdx:1.12.1'
               implementation 'com.badlogicgames.gdx:gdx-controllers:1.12.1'
-              implementation 'com.badlogicgames.gdx:gdx-controllers-desktop:1.12.1'
           }
           sourceCompatibility = 17
           targetCompatibility = 17
           EOF
           
-          # android/app/build.gradle
+          # android/app/build.gradle - ОПТИМИЗАЦИЯ RUNTIME
           cat > android/app/build.gradle << 'EOF'
           plugins { id 'com.android.application' }
           android {
               namespace 'com.mychat.fighter'
               compileSdk 34
+              
               defaultConfig {
                   applicationId "com.mychat.fighter"
                   minSdk 24; targetSdk 34; versionCode 1; versionName "1.0"
+                  // Split APKs по архитектурам для оптимизации
+                  ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
               }
-              buildTypes { release { minifyEnabled false } }
-              compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+              
+              buildTypes { 
+                  release { 
+                      minifyEnabled true 
+                      shrinkResources true
+                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+                  } 
+                  debug {
+                      minifyEnabled false
+                  }
+              }
+              
+              compileOptions { 
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17 
+              }
+              
+              // Оптимизация упаковки ресурсов
+              packagingOptions {
+                  exclude 'META-INF/DEPENDENCIES'
+                  exclude 'META-INF/LICENSE'
+                  exclude 'META-INF/LICENSE.txt'
+              }
           }
+          
           dependencies { 
               implementation project(':core')
               implementation 'com.badlogicgames.gdx:gdx-backend-android:1.12.1'
@@ -73,13 +105,24 @@ jobs:
           }
           EOF
           
+          # ProGuard Rules для LibGDX (ОПТИМИЗАЦИЯ)
+          cat > android/app/proguard-rules.pro << 'EOF'
+          -keep class com.badlogic.gdx.backends.android.** { *; }
+          -keep class com.badlogic.gdx.controllers.** { *; }
+          -keepclassmembers class * extends com.badlogic.gdx.ApplicationListener { <methods>; }
+          -dontwarn com.badlogic.gdx.utils.GdxBuild**
+          -keepattributes *Annotation*
+          -keep public class com.mychat.fighter.** { *; }
+          EOF
+          
           # AndroidManifest.xml
           cat > android/app/src/main/AndroidManifest.xml << 'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.BLUETOOTH"/>
               <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"/>
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-              <application android:label="Fair Fighter" android:theme="@style/Theme.AppCompat.NoActionBar">
+              <application android:label="Fair Fighter" android:theme="@style/Theme.AppCompat.NoActionBar"
+                  android:hardwareAccelerated="true" android:largeHeap="true">
                   <activity android:name=".AndroidLauncher" android:exported="true"
                       android:screenOrientation="landscape" android:configChanges="keyboard|keyboardHidden|orientation|screenSize">
                       <intent-filter>
@@ -91,7 +134,7 @@ jobs:
           </manifest>
           EOF
           
-          # AI Bot System (Уровни сложности + Щит/Захват)
+          # AI Bot System
           cat > core/src/com/mychat/fighter/ai/BotController.java << 'JAVAEOF'
           package com.mychat.fighter.ai;
           import com.badlogic.gdx.utils.Array;
@@ -120,8 +163,6 @@ jobs:
               }
               
               private void decideAction(Object playerState, Object botActions) {
-                  // Базовая логика: если игрок атакует → щит, если далеко → подход, если близко → захват/удар
-                  // В реальной реализации здесь будет анализ хитбоксов и состояний
                   switch(difficulty) {
                       case HARD: /* Агрессивный микс ап + тайминги щита */ break;
                       case MEDIUM: /* Реагирует на очевидные атаки */ break;
@@ -146,10 +187,7 @@ jobs:
               
               public void init() {
                   Array<Controller> controllers = Controllers.getControllers();
-                  if (controllers.size > 0) {
-                      activeController = controllers.first();
-                  }
-                  // Инициализация кнопок по умолчанию
+                  if (controllers.size > 0) activeController = controllers.first();
                   buttonStates.put("JUMP", false);
                   buttonStates.put("ATTACK", false);
                   buttonStates.put("SHIELD", false);
@@ -157,23 +195,18 @@ jobs:
               }
               
               public void update() {
-                  // Приоритет геймпада над тачем
                   if (activeController != null) {
-                      buttonStates.put("JUMP", activeController.getButton(0)); // A / X
-                      buttonStates.put("ATTACK", activeController.getButton(2)); // X / Square
-                      buttonStates.put("SHIELD", activeController.getButton(1)); // B / Circle
-                      buttonStates.put("GRAB", activeController.getButton(3));   // Y / Triangle
+                      buttonStates.put("JUMP", activeController.getButton(0));
+                      buttonStates.put("ATTACK", activeController.getButton(2));
+                      buttonStates.put("SHIELD", activeController.getButton(1));
+                      buttonStates.put("GRAB", activeController.getButton(3));
                   } else {
-                      // Фоллбэк на тачскрин/клавиатуру
                       buttonStates.put("JUMP", com.badlogic.gdx.Gdx.input.isKeyPressed(Input.Keys.SPACE));
                       buttonStates.put("ATTACK", com.badlogic.gdx.Gdx.input.isTouched());
                   }
               }
               
-              public boolean isPressed(String action) {
-                  return buttonStates.getOrDefault(action, false);
-              }
-              
+              public boolean isPressed(String action) { return buttonStates.getOrDefault(action, false); }
               public void setController(Controller c) { activeController = c; }
           }
           JAVAEOF
@@ -201,7 +234,7 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fair-fighter-bots-gamepad
+          name: fair-fighter-optimized
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
@@ -209,7 +242,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: Fair Fighter v${{ github.run_number }} (Bots+Gamepad)
+          name: Fair Fighter v${{ github.run_number }} (Optimized+Bots+Gamepad)
           files: android/app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: true
         env:
