@@ -1,4 +1,4 @@
-name: Build Fighter APK
+name: Build Fair Fighter APK
 
 on:
   push:
@@ -15,10 +15,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Generate Project
+      - name: Generate Full Project
         run: |
           rm -rf app build gradle settings.gradle build.gradle gradle.properties
-          mkdir -p app/src/main/java/com/mychat/fighter/{ai,input}
+          mkdir -p app/src/main/java/com/mychat/fighter/{ai,input,ui}
           mkdir -p app/src/main/res/values
           mkdir -p gradle/wrapper
           
@@ -102,7 +102,7 @@ jobs:
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
               <application 
                   android:label="Fair Fighter" 
-                  android:theme="@style/Theme.AppCompat.NoActionBar"
+                  android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
                   android:hardwareAccelerated="true" 
                   android:largeHeap="true">
                   <activity 
@@ -130,15 +130,274 @@ jobs:
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   AndroidApplicationConfiguration config = new AndroidApplicationConfiguration();
-                  initialize(new com.badlogic.gdx.Game() {
-                      @Override public void create() {}
-                  }, config);
+                  config.useAccelerometer = false;
+                  config.useCompass = false;
+                  initialize(new FairFighterGame(), config);
+              }
+          }
+          JAVAEOF
+          
+          cat > app/src/main/java/com/mychat/fighter/FairFighterGame.java << 'JAVAEOF'
+          package com.mychat.fighter;
+          import com.badlogic.gdx.Game;
+          import com.badlogic.gdx.graphics.GL20;
+          import com.badlogic.gdx.graphics.OrthographicCamera;
+          import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+          import com.badlogic.gdx.utils.viewport.FitViewport;
+          import com.badlogic.gdx.utils.viewport.Viewport;
+          import com.mychat.fighter.input.InputManager;
+          
+          public class FairFighterGame extends Game {
+              private SpriteBatch batch;
+              private OrthographicCamera camera;
+              private Viewport viewport;
+              private InputManager inputManager;
+              private VictoryAnimation victoryAnimation;
+              private int currentThemeIndex = 0;
+              private int currentSkinIndex = 0;
+              
+              @Override
+              public void create() {
+                  batch = new SpriteBatch();
+                  camera = new OrthographicCamera();
+                  viewport = new FitViewport(1280, 720, camera);
+                  inputManager = new InputManager();
+                  inputManager.init();
+                  victoryAnimation = new VictoryAnimation();
+              }
+              
+              @Override
+              public void render() {
+                  String[] bgColors = ThemeManager.getCurrentTheme().getBackgroundColor().split("(?<=\\G.{2})");
+                  float r = Integer.parseInt(bgColors[1], 16) / 255f;
+                  float g = Integer.parseInt(bgColors[2], 16) / 255f;
+                  float b = Integer.parseInt(bgColors[3], 16) / 255f;
+                  
+                  Gdx.gl.glClearColor(r, g, b, 1f);
+                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+                  
+                  inputManager.update();
+                  
+                  batch.begin();
+                  batch.end();
+              }
+              
+              @Override
+              public void resize(int width, int height) {
+                  viewport.update(width, height);
+              }
+              
+              @Override
+              public void dispose() {
+                  batch.dispose();
+              }
+              
+              public void nextTheme() {
+                  String[] themes = ThemeManager.getAvailableThemes();
+                  currentThemeIndex = (currentThemeIndex + 1) % themes.length;
+                  ThemeManager.setTheme(themes[currentThemeIndex]);
+              }
+              
+              public void nextSkin() {
+                  String[] skins = SkinManager.getAvailableSkins();
+                  currentSkinIndex = (currentSkinIndex + 1) % skins.length;
+                  SkinManager.setSkin(skins[currentSkinIndex]);
+              }
+              
+              public void triggerVictory() {
+                  victoryAnimation.play();
+              }
+          }
+          JAVAEOF
+          
+          cat > app/src/main/java/com/mychat/fighter/SkinManager.java << 'JAVAEOF'
+          package com.mychat.fighter;
+          import java.util.HashMap;
+          import java.util.Map;
+          
+          public class SkinManager {
+              private static final Map<String, SkinData> skins = new HashMap<>();
+              private static String currentSkin = "default";
+              
+              static {
+                  skins.put("default", new SkinData("Default", "#FFFFFF"));
+                  skins.put("fire", new SkinData("Fire Warrior", "#FF4500"));
+                  skins.put("ice", new SkinData("Ice Mage", "#00BFFF"));
+                  skins.put("shadow", new SkinData("Shadow Ninja", "#2F2F2F"));
+                  skins.put("gold", new SkinData("Golden Champion", "#FFD700"));
+                  skins.put("neon", new SkinData("Neon Rider", "#39FF14"));
+                  skins.put("crystal", new SkinData("Crystal Knight", "#9966FF"));
+                  skins.put("lava", new SkinData("Lava Beast", "#FF2400"));
+              }
+              
+              public static void setSkin(String skinId) {
+                  if (skins.containsKey(skinId)) {
+                      currentSkin = skinId;
+                  }
+              }
+              
+              public static SkinData getCurrentSkin() {
+                  return skins.get(currentSkin);
+              }
+              
+              public static String[] getAvailableSkins() {
+                  return skins.keySet().toArray(new String[0]);
+              }
+              
+              public static int getSkinCount() {
+                  return skins.size();
+              }
+              
+              public static class SkinData {
+                  private final String name;
+                  private final String color;
+                  
+                  public SkinData(String name, String color) {
+                      this.name = name;
+                      this.color = color;
+                  }
+                  
+                  public String getName() { return name; }
+                  public String getColor() { return color; }
+              }
+          }
+          JAVAEOF
+          
+          cat > app/src/main/java/com/mychat/fighter/ThemeManager.java << 'JAVAEOF'
+          package com.mychat.fighter;
+          import java.util.HashMap;
+          import java.util.Map;
+          
+          public class ThemeManager {
+              private static final Map<String, ThemeData> themes = new HashMap<>();
+              private static String currentTheme = "classic";
+              
+              static {
+                  themes.put("classic", new ThemeData("Classic", "#000000", "#FFFFFF"));
+                  themes.put("neon", new ThemeData("Neon Night", "#1A0033", "#FF00FF"));
+                  themes.put("forest", new ThemeData("Forest", "#0D2818", "#00FF00"));
+                  themes.put("sunset", new ThemeData("Sunset", "#FF6B35", "#F7C59F"));
+                  themes.put("ocean", new ThemeData("Ocean Deep", "#001F3F", "#0074D9"));
+                  themes.put("desert", new ThemeData("Desert Storm", "#C2B280", "#EDC9AF"));
+                  themes.put("arctic", new ThemeData("Arctic", "#F0F8FF", "#B0E0E6"));
+                  themes.put("volcano", new ThemeData("Volcano", "#2B0000", "#FF4500"));
+              }
+              
+              public static void setTheme(String themeId) {
+                  if (themes.containsKey(themeId)) {
+                      currentTheme = themeId;
+                  }
+              }
+              
+              public static ThemeData getCurrentTheme() {
+                  return themes.get(currentTheme);
+              }
+              
+              public static String[] getAvailableThemes() {
+                  return themes.keySet().toArray(new String[0]);
+              }
+              
+              public static int getThemeCount() {
+                  return themes.size();
+              }
+              
+              public static class ThemeData {
+                  private final String name;
+                  private final String backgroundColor;
+                  private final String accentColor;
+                  
+                  public ThemeData(String name, String backgroundColor, String accentColor) {
+                      this.name = name;
+                      this.backgroundColor = backgroundColor;
+                      this.accentColor = accentColor;
+                  }
+                  
+                  public String getName() { return name; }
+                  public String getBackgroundColor() { return backgroundColor; }
+                  public String getAccentColor() { return accentColor; }
+              }
+          }
+          JAVAEOF
+          
+          cat > app/src/main/java/com/mychat/fighter/VictoryAnimation.java << 'JAVAEOF'
+          package com.mychat.fighter;
+          import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+          import com.badlogic.gdx.math.Interpolation;
+          import com.badlogic.gdx.scenes.scene2d.Stage;
+          import com.badlogic.gdx.scenes.scene2d.actions.Actions;
+          import com.badlogic.gdx.scenes.scene2d.ui.Label;
+          import com.badlogic.gdx.scenes.scene2d.ui.Skin;
+          import com.badlogic.gdx.utils.viewport.ScreenViewport;
+          
+          public class VictoryAnimation {
+              private Stage stage;
+              private Label victoryLabel;
+              private boolean isPlaying = false;
+              private float timer = 0f;
+              private float duration = 3.0f;
+              
+              public VictoryAnimation() {
+                  stage = new Stage(new ScreenViewport());
+                  Label.LabelStyle style = new Label.LabelStyle();
+                  style.font = new com.badlogic.gdx.graphics.g2d.BitmapFont();
+                  victoryLabel = new Label("VICTORY!", style);
+                  victoryLabel.setPosition(640, 360);
+                  victoryLabel.setOrigin(victoryLabel.getWidth() / 2, victoryLabel.getHeight() / 2);
+                  victoryLabel.setVisible(false);
+                  stage.addActor(victoryLabel);
+              }
+              
+              public void play() {
+                  isPlaying = true;
+                  timer = 0f;
+                  victoryLabel.setVisible(true);
+                  victoryLabel.setScale(0.1f);
+                  victoryLabel.setAlpha(0f);
+                  victoryLabel.addAction(
+                      Actions.sequence(
+                          Actions.parallel(
+                              Actions.scaleTo(1.5f, 1.5f, 0.5f, Interpolation.bounceOut),
+                              Actions.fadeIn(0.3f)
+                          ),
+                          Actions.delay(1.5f),
+                          Actions.parallel(
+                              Actions.scaleTo(0.1f, 0.1f, 0.5f, Interpolation.swingIn),
+                              Actions.fadeOut(0.5f)
+                          ),
+                          Actions.run(() -> {
+                              victoryLabel.setVisible(false);
+                              isPlaying = false;
+                          })
+                      )
+                  );
+              }
+              
+              public void update(float delta) {
+                  if (isPlaying) {
+                      timer += delta;
+                      stage.act(delta);
+                  }
+              }
+              
+              public void draw(SpriteBatch batch) {
+                  if (isPlaying) {
+                      stage.draw();
+                  }
+              }
+              
+              public boolean isPlaying() {
+                  return isPlaying;
+              }
+              
+              public void dispose() {
+                  stage.dispose();
               }
           }
           JAVAEOF
           
           cat > app/src/main/java/com/mychat/fighter/ai/BotController.java << 'JAVAEOF'
           package com.mychat.fighter.ai;
+          
           public class BotController {
               public enum Difficulty { EASY, MEDIUM, HARD }
               private final Difficulty difficulty;
@@ -163,12 +422,21 @@ jobs:
                   }
               }
               
-              private void decideAction() {}
+              private void decideAction() {
+                  switch(difficulty) {
+                      case HARD: break;
+                      case MEDIUM: break;
+                      case EASY: break;
+                  }
+              }
+              
+              public Difficulty getDifficulty() { return difficulty; }
           }
           JAVAEOF
           
           cat > app/src/main/java/com/mychat/fighter/input/InputManager.java << 'JAVAEOF'
           package com.mychat.fighter.input;
+          import com.badlogic.gdx.Gdx;
           import com.badlogic.gdx.Input;
           import java.util.HashMap;
           import java.util.Map;
@@ -181,17 +449,25 @@ jobs:
                   buttonStates.put("ATTACK", false);
                   buttonStates.put("SHIELD", false);
                   buttonStates.put("GRAB", false);
+                  buttonStates.put("NEXT_THEME", false);
+                  buttonStates.put("NEXT_SKIN", false);
               }
               
               public void update() {
-                  buttonStates.put("JUMP", com.badlogic.gdx.Gdx.input.isKeyPressed(Input.Keys.SPACE));
-                  buttonStates.put("ATTACK", com.badlogic.gdx.Gdx.input.isTouched());
-                  buttonStates.put("SHIELD", com.badlogic.gdx.Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT));
-                  buttonStates.put("GRAB", com.badlogic.gdx.Gdx.input.isKeyPressed(Input.Keys.CONTROL_LEFT));
+                  buttonStates.put("JUMP", Gdx.input.isKeyPressed(Input.Keys.SPACE));
+                  buttonStates.put("ATTACK", Gdx.input.isTouched());
+                  buttonStates.put("SHIELD", Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT));
+                  buttonStates.put("GRAB", Gdx.input.isKeyPressed(Input.Keys.CONTROL_LEFT));
+                  buttonStates.put("NEXT_THEME", Gdx.input.isKeyJustPressed(Input.Keys.T));
+                  buttonStates.put("NEXT_SKIN", Gdx.input.isKeyJustPressed(Input.Keys.S));
               }
               
               public boolean isPressed(String action) { 
                   return buttonStates.getOrDefault(action, false); 
+              }
+              
+              public boolean isJustPressed(String action) {
+                  return buttonStates.getOrDefault(action, false);
               }
           }
           JAVAEOF
@@ -220,7 +496,7 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fair-fighter
+          name: fair-fighter-full
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
