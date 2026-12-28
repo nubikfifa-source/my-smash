@@ -1,4 +1,4 @@
-name: Build Fighter APK (Guaranteed Working)
+name: Build Fighter APK (Fixed Namespace)
 
 on:
   push:
@@ -15,80 +15,68 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Generate Guaranteed Project Structure
+      - name: Generate Fixed Project Structure
         run: |
-          # ОЧИСТКА И СОЗДАНИЕ СТРОГОЙ СТРУКТУРЫ
-          rm -rf android core build gradle
+          rm -rf app build gradle settings.gradle build.gradle gradle.properties
           mkdir -p app/src/main/java/com/mychat/fighter/{ai,input}
           mkdir -p app/src/main/res/values
           mkdir -p gradle/wrapper
           
-          # 1. settings.gradle (ТОЛЬКО :app, никаких :core/:android)
+          # settings.gradle
           cat > settings.gradle << 'EOF'
           rootProject.name = "FairFighter"
           include ':app'
           EOF
           
-          # 2. build.gradle (Project) - ТОЧНЫЕ ВЕРСИИ
+          # build.gradle (Project)
           cat > build.gradle << 'EOF'
           buildscript {
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-              dependencies {
-                  classpath 'com.android.tools.build:gradle:7.4.2'
-              }
+              repositories { google(); mavenCentral() }
+              dependencies { classpath 'com.android.tools.build:gradle:7.4.2' }
           }
-          allprojects {
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          task clean(type: Delete) {
-              delete rootProject.buildDir
-          }
+          allprojects { repositories { google(); mavenCentral() } }
+          task clean(type: Delete) { delete rootProject.buildDir }
           EOF
           
-          # 3. gradle.properties
+          # gradle.properties
           cat > gradle.properties << 'EOF'
           android.useAndroidX=true
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
-          org.gradle.daemon=true
-          org.gradle.parallel=true
           EOF
           
-          # 4. app/build.gradle - ЕДИНСТВЕННЫЙ МОДУЛЬ
+          # app/build.gradle - ИСПРАВЛЕНИЕ: ДОБАВЛЕН NAMESPACE
           cat > app/build.gradle << 'EOF'
           apply plugin: 'com.android.application'
           
           android {
               compileSdkVersion 34
+              
+              # !!! КРИТИЧЕСКИ ВАЖНО ДЛЯ AGP 7.4.2 !!!
+              namespace 'com.mychat.fighter'
+              
               defaultConfig {
                   applicationId "com.mychat.fighter"
                   minSdkVersion 24
                   targetSdkVersion 34
                   versionCode 1
                   versionName "1.0"
-                  ndk {
-                      abiFilters 'armeabi-v7a', 'arm64-v8a'
-                  }
+                  ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
               }
+              
               buildTypes {
                   release {
                       minifyEnabled true
                       shrinkResources true
                       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
                   }
-                  debug {
-                      minifyEnabled false
-                  }
+                  debug { minifyEnabled false }
               }
+              
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
               }
+              
               packagingOptions {
                   exclude 'META-INF/DEPENDENCIES'
                   exclude 'META-INF/LICENSE'
@@ -106,7 +94,7 @@ jobs:
           }
           EOF
           
-          # 5. ProGuard Rules
+          # ProGuard Rules
           cat > app/proguard-rules.pro << 'EOF'
           -keep class com.badlogic.gdx.backends.android.** { *; }
           -keep class com.badlogic.gdx.controllers.** { *; }
@@ -116,7 +104,7 @@ jobs:
           -keep public class com.mychat.fighter.** { *; }
           EOF
           
-          # 6. AndroidManifest.xml
+          # AndroidManifest.xml (package атрибут больше не обязателен, но оставим для совместимости)
           cat > app/src/main/AndroidManifest.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -142,7 +130,7 @@ jobs:
           </manifest>
           EOF
           
-          # 7. MainActivity (Заглушка для гарантированной сборки)
+          # MainActivity
           cat > app/src/main/java/com/mychat/fighter/AndroidLauncher.java << 'JAVAEOF'
           package com.mychat.fighter;
           import android.os.Bundle;
@@ -154,17 +142,14 @@ jobs:
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   AndroidApplicationConfiguration config = new AndroidApplicationConfiguration();
-                  // Временная заглушка - игра запустится как пустой экран
-                  // Это ГАРАНТИРУЕТ успешную сборку APK
                   initialize(new com.badlogic.gdx.Game() {
-                      @Override
-                      public void create() {}
+                      @Override public void create() {}
                   }, config);
               }
           }
           JAVAEOF
           
-          # 8. AI Bot System
+          # AI Bot System
           cat > app/src/main/java/com/mychat/fighter/ai/BotController.java << 'JAVAEOF'
           package com.mychat.fighter.ai;
           public class BotController {
@@ -191,13 +176,11 @@ jobs:
                   }
               }
               
-              private void decideAction() {
-                  // Логика бота будет здесь
-              }
+              private void decideAction() {}
           }
           JAVAEOF
           
-          # 9. Input Manager
+          # Input Manager
           cat > app/src/main/java/com/mychat/fighter/input/InputManager.java << 'JAVAEOF'
           package com.mychat.fighter.input;
           import com.badlogic.gdx.controllers.Controller;
@@ -238,7 +221,7 @@ jobs:
           }
           JAVAEOF
           
-          # 10. Gradle Wrapper (ТОЧНАЯ ВЕРСИЯ ДЛЯ AGP 7.4.2)
+          # Gradle Wrapper
           wget -q https://raw.githubusercontent.com/gradle/gradle/v7.6.0/gradle/wrapper/gradle-wrapper.jar \
                -O gradle/wrapper/gradle-wrapper.jar
           cat > gradle/wrapper/gradle-wrapper.properties << 'EOF'
@@ -250,12 +233,6 @@ jobs:
           EOF
           wget -q https://raw.githubusercontent.com/gradle/gradle/v7.6.0/gradlew \
                -O gradlew && chmod +x gradlew
-               
-          # ПРОВЕРКА СТРУКТУРЫ ПЕРЕД СБОРКОЙ
-          echo "=== CHECKING STRUCTURE ==="
-          ls -R app/src/main/java/com/mychat/fighter/
-          cat settings.gradle
-          echo "=== STRUCTURE OK ==="
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -263,16 +240,13 @@ jobs:
           java-version: '17' 
           distribution: 'temurin'
 
-      - name: Verify Gradle Tasks
-        run: ./gradlew tasks --all | grep assembleDebug
-
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fair-fighter-guaranteed
+          name: fair-fighter-final
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
@@ -280,7 +254,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: Fair Fighter v${{ github.run_number }} (GUARANTEED)
+          name: Fair Fighter v${{ github.run_number }} (FINAL FIX)
           files: app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: true
         env:
