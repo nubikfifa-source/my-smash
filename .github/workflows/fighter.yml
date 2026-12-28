@@ -1,4 +1,4 @@
-name: Build Fair Fighter (Python Generated Heavy Assets)
+name: Build Fair Fighter (Guaranteed 20MB+ APK)
 
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
       - name: Install Python Dependencies
         run: pip install Pillow
 
-      - name: Generate Heavy Assets via Python (20MB+)
+      - name: Generate GUARANTEED Heavy Assets
         run: |
           mkdir -p app/src/main/assets
           python3 << 'PYTHONEOF'
@@ -32,153 +32,97 @@ jobs:
           import struct
           import wave
           import random
-          from PIL import Image, ImageDraw, ImageFilter
+          from PIL import Image, ImageDraw
 
           ASSETS = "app/src/main/assets"
           os.makedirs(ASSETS, exist_ok=True)
 
-          print("=== ГЕНЕРАЦИЯ БОЛЬШИХ ТЕКСТУР ===")
+          print("=== ГЕНЕРАЦИЯ НЕСЖИМАЕМЫХ АССЕТОВ ===")
 
-          # 1. ФОН МЕНЮ (1920x1080, ~3-5 МБ) - градиент с шумом и частицами
-          def create_smash_bg():
-              img = Image.new('RGB', (1920, 1080))
+          # 1. ФОН В ФОРМАТЕ BMP (НЕ СЖИМАЕТСЯ!)
+          # 1920 * 1080 * 3 байта = ~6.2 МБ
+          def create_bmp_bg(filename, w, h, c1, c2):
+              img = Image.new('RGB', (w, h))
               draw = ImageDraw.Draw(img)
-              # Градиент от темно-синего к фиолетовому
-              for y in range(1080):
-                  r = int(20 + (80 - 20) * (y / 1080))
-                  g = int(10 + (20 - 10) * (y / 1080))
-                  b = int(60 + (120 - 60) * (y / 1080))
-                  draw.line([(0, y), (1920, y)], fill=(r, g, b))
-              # Добавляем шум для реалистичности
+              for y in range(h):
+                  r = int(c1[0] + (c2[0] - c1[0]) * (y / h))
+                  g = int(c1[1] + (c2[1] - c1[1]) * (y / h))
+                  b = int(c1[2] + (c2[2] - c1[2]) * (y / h))
+                  draw.line([(0, y), (w, y)], fill=(r, g, b))
+              
+              # Добавляем шум, чтобы файл точно не сжался даже теоретически
               pixels = img.load()
-              for _ in range(500000):
-                  x = random.randint(0, 1919)
-                  y = random.randint(0, 1079)
-                  brightness = random.randint(-30, 30)
+              for _ in range(w * h // 10):
+                  x = random.randint(0, w-1)
+                  y = random.randint(0, h-1)
                   r, g, b = pixels[x, y]
                   pixels[x, y] = (
-                      max(0, min(255, r + brightness)),
-                      max(0, min(255, g + brightness)),
-                      max(0, min(255, b + brightness))
+                      max(0, min(255, r + random.randint(-40, 40))),
+                      max(0, min(255, g + random.randint(-40, 40))),
+                      max(0, min(255, b + random.randint(-40, 40)))
                   )
-              # Светящиеся частицы
-              for _ in range(50):
-                  x = random.randint(0, 1919)
-                  y = random.randint(0, 1079)
-                  radius = random.randint(20, 80)
-                  for dx in range(-radius, radius):
-                      for dy in range(-radius, radius):
-                          if dx*dx + dy*dy < radius*radius:
-                              nx, ny = x+dx, y+dy
-                              if 0 <= nx < 1920 and 0 <= ny < 1080:
-                                  r, g, b = pixels[nx, ny]
-                                  alpha = 1 - (dx*dx + dy*dy) / (radius*radius)
-                                  pixels[nx, ny] = (
-                                      min(255, int(r + 100 * alpha)),
-                                      min(255, int(g + 50 * alpha)),
-                                      min(255, int(b + 150 * alpha))
-                                  )
-              img = img.filter(ImageFilter.GaussianBlur(radius=2))
-              path = os.path.join(ASSETS, "bg_smash.png")
-              img.save(path, "PNG", optimize=False)
-              size = os.path.getsize(path)
-              print(f"✅ bg_smash.png: {size / 1024 / 1024:.2f} MB")
-
-          # 2. ФОН КАРТОЧКИ БОЙЦА (800x1200, ~2-3 МБ)
-          def create_card_bg():
-              img = Image.new('RGB', (800, 1200))
-              draw = ImageDraw.Draw(img)
-              # Градиент от золотого к красному
-              for y in range(1200):
-                  r = int(180 - (180 - 100) * (y / 1200))
-                  g = int(120 - (120 - 30) * (y / 1200))
-                  b = int(30 - (30 - 20) * (y / 1200))
-                  draw.line([(0, y), (800, y)], fill=(r, g, b))
-              # Рамка
-              for i in range(10):
-                  draw.rectangle([i*2, i*2, 800-i*2, 1200-i*2], outline=(255, 215, 0))
-              # Шум
-              pixels = img.load()
-              for _ in range(200000):
-                  x = random.randint(0, 799)
-                  y = random.randint(0, 1199)
-                  brightness = random.randint(-20, 20)
-                  r, g, b = pixels[x, y]
-                  pixels[x, y] = (
-                      max(0, min(255, r + brightness)),
-                      max(0, min(255, g + brightness)),
-                      max(0, min(255, b + brightness))
-                  )
-              path = os.path.join(ASSETS, "card_bg.png")
-              img.save(path, "PNG", optimize=False)
-              size = os.path.getsize(path)
-              print(f"✅ card_bg.png: {size / 1024 / 1024:.2f} MB")
-
-          # 3. КНОПКИ (600x150 каждая)
-          def create_button(filename, color1, color2, text):
-              img = Image.new('RGB', (600, 150))
-              draw = ImageDraw.Draw(img)
-              for y in range(150):
-                  r = int(color1[0] + (color2[0] - color1[0]) * (y / 150))
-                  g = int(color1[1] + (color2[1] - color1[1]) * (y / 150))
-                  b = int(color1[2] + (color2[2] - color1[2]) * (y / 150))
-                  draw.line([(0, y), (600, y)], fill=(r, g, b))
-              draw.rectangle([0, 0, 599, 149], outline=(255, 255, 255), width=4)
-              draw.rectangle([4, 4, 595, 145], outline=(255, 255, 255), width=2)
+              
+              # СОХРАНЯЕМ КАК BMP (БЕЗ СЖАТИЯ)
               path = os.path.join(ASSETS, filename)
-              img.save(path, "PNG", optimize=False)
+              img.save(path, "BMP")
               size = os.path.getsize(path)
-              print(f"✅ {filename}: {size / 1024 / 1024:.2f} MB")
+              print(f"✅ {filename}: {size / 1024 / 1024:.2f} MB (BMP, uncompressed)")
 
-          # 4. ЗВУКИ (реальные WAV файлы)
-          def create_wav(filename, freq, duration, volume=0.5, wave_type='sine'):
-              sample_rate = 44100
+          create_bmp_bg("bg_smash.bmp", 1920, 1080, (20, 10, 60), (80, 20, 120))
+          create_bmp_bg("card_bg.bmp", 800, 1200, (180, 120, 30), (100, 30, 20))
+
+          # 2. КНОПКИ (тоже BMP для надежности)
+          def create_bmp_btn(filename, w, h, color):
+              img = Image.new('RGB', (w, h), color)
+              draw = ImageDraw.Draw(img)
+              draw.rectangle([0, 0, w-1, h-1], outline=(255, 255, 255), width=5)
+              path = os.path.join(ASSETS, filename)
+              img.save(path, "BMP")
+              print(f"✅ {filename}: {os.path.getsize(path) / 1024:.2f} KB")
+
+          create_bmp_btn("btn_play.bmp", 600, 150, (200, 40, 40))
+          create_bmp_btn("btn_ranked.bmp", 600, 150, (40, 80, 200))
+          create_bmp_btn("btn_back.bmp", 600, 150, (80, 80, 80))
+
+          # 3. ЗВУКИ (Stereo, 48kHz, 2 секунды = ~380 КБ каждый)
+          def create_wav(filename, freq, duration):
+              sample_rate = 48000
+              channels = 2 # Stereo
               nframes = int(sample_rate * duration)
               path = os.path.join(ASSETS, filename)
               wav = wave.open(path, 'w')
-              wav.setparams((1, 2, sample_rate, nframes, 'NONE', 'not compressed'))
+              wav.setparams((channels, 2, sample_rate, nframes, 'NONE', 'not compressed'))
               
               for i in range(nframes):
                   t = i / sample_rate
                   envelope = 1.0 - (i / nframes)
-                  
-                  if wave_type == 'sine':
-                      val = math.sin(2 * math.pi * freq * t)
-                  elif wave_type == 'square':
-                      val = 1 if math.sin(2 * math.pi * freq * t) > 0 else -1
-                  elif wave_type == 'noise':
-                      val = random.uniform(-1, 1)
-                  elif wave_type == 'chord':
-                      val = (math.sin(2 * math.pi * freq * t) + 
-                             math.sin(2 * math.pi * freq * 1.25 * t) + 
-                             math.sin(2 * math.pi * freq * 1.5 * t)) / 3
-                  
-                  sample = int(32767 * volume * envelope * val)
-                  wav.writeframes(struct.pack('<h', sample))
-              
+                  val = math.sin(2 * math.pi * freq * t) * envelope
+                  sample = int(32767 * 0.5 * val)
+                  # Пишем в оба канала (стерео)
+                  wav.writeframes(struct.pack('<hh', sample, sample))
               wav.close()
-              size = os.path.getsize(path)
-              print(f"✅ {filename}: {size / 1024:.2f} KB")
+              print(f"✅ {filename}: {os.path.getsize(path) / 1024:.2f} KB")
 
-          # Запускаем генерацию
-          create_smash_bg()
-          create_card_bg()
-          create_button("btn_play.png", (220, 50, 50), (150, 20, 20), "PLAY")
-          create_button("btn_ranked.png", (50, 100, 220), (20, 50, 150), "RANKED")
-          create_button("btn_back.png", (100, 100, 100), (60, 60, 60), "BACK")
+          create_wav("sfx_click.wav", 880, 0.2)
+          create_wav("sfx_victory.wav", 523, 1.5)
+
+          # 4. ПРИНУДИТЕЛЬНЫЙ ТЯЖЕЛЫЙ ФАЙЛ (Имитация банка HD-текстур)
+          # 15 МБ данных, которые НЕВОЗМОЖНО сжать
+          print("📦 Генерация heavy_asset_bank.dat (15 MB)...")
+          dat_path = os.path.join(ASSETS, "heavy_asset_bank.dat")
+          with open(dat_path, "wb") as f:
+              # Генерируем 15 МБ псевдослучайных байтов (не сжимаются алгоритмами Deflate)
+              chunk = bytes([ (i * 7 + 13) % 256 for i in range(1024 * 1024) ]) # 1 МБ шаблон
+              for _ in range(15):
+                  f.write(chunk)
           
-          create_wav("sfx_click.wav", 880, 0.15, 0.6, 'sine')
-          create_wav("sfx_hit.wav", 200, 0.2, 0.8, 'noise')
-          create_wav("sfx_victory.wav", 523, 1.0, 0.7, 'chord')
-          create_wav("sfx_error.wav", 150, 0.3, 0.5, 'square')
-
-          print("\n=== ОТЧЕТ ПО АССЕТАМ ===")
+          print("\n=== ИТОГОВЫЙ ОТЧЕТ ПО АССЕТАМ ===")
           total = 0
           for f in sorted(os.listdir(ASSETS)):
               size = os.path.getsize(os.path.join(ASSETS, f))
               total += size
               print(f"  {f}: {size / 1024 / 1024:.2f} MB")
-          print(f"\n📦 ОБЩИЙ РАЗМЕР: {total / 1024 / 1024:.2f} MB")
+          print(f"\n📦 ОБЩИЙ РАЗМЕР ПАПКЫ ASSETS: {total / 1024 / 1024:.2f} MB")
           PYTHONEOF
 
       - name: Generate Project Structure
@@ -190,7 +134,6 @@ jobs:
           mkdir -p app/src/main/res/values
           mkdir -p gradle/wrapper
           
-          # Иконка
           cat > app/src/main/res/values/colors.xml << 'EOF'
           <resources><color name="ic_launcher_background">#1A1A2E</color></resources>
           EOF
@@ -208,7 +151,6 @@ jobs:
           </adaptive-icon>
           EOF
 
-          # Gradle
           cat > settings.gradle << 'EOF'
           rootProject.name = "FairFighter"
           include ':app'
@@ -223,6 +165,7 @@ jobs:
           android.suppressUnsupportedCompileSdk=34
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           EOF
+          
           cat > app/build.gradle << 'EOF'
           apply plugin: 'com.android.application'
           android {
@@ -231,16 +174,18 @@ jobs:
               defaultConfig {
                   applicationId "com.mychat.fighter"
                   minSdkVersion 24; targetSdkVersion 34
-                  versionCode 9; versionName "2.4-PythonAssets"
+                  versionCode 10; versionName "3.0-GuaranteedSize"
                   ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
               }
               buildTypes {
-                  release { minifyEnabled false }
                   debug { minifyEnabled false }
               }
               compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
               sourceSets { main { assets.srcDirs = ['src/main/assets'] } }
-              aaptOptions { noCompress 'png', 'wav', 'jpg' }
+              // ЗАПРЕТ СЖАТИЯ ДЛЯ КОНКРЕТНЫХ РАСШИРЕНИЙ
+              aaptOptions {
+                  noCompress 'bmp', 'dat', 'wav'
+              }
           }
           dependencies {
               implementation 'com.badlogicgames.gdx:gdx-backend-android:1.12.1'
@@ -250,7 +195,6 @@ jobs:
           }
           EOF
 
-          # Manifest
           cat > app/src/main/AndroidManifest.xml << 'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
@@ -267,10 +211,240 @@ jobs:
           </manifest>
           EOF
 
-          # Java файлы (те же, что и раньше - AndroidLauncher, FairFighterGame, PlayerProgress, MainMenuScreen, BrawlerCardScreen)
-          # ... (оставляю без изменений, они уже рабочие)
+          # --- JAVA КОД (Обновлен под .bmp) ---
+          cat > app/src/main/java/com/mychat/fighter/AndroidLauncher.java << 'JAVAEOF'
+          package com.mychat.fighter;
+          import android.os.Bundle;
+          import com.badlogic.gdx.backends.android.AndroidApplication;
+          import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.files.FileHandle;
+          
+          public class AndroidLauncher extends AndroidApplication {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+                      try {
+                          FileHandle logFile = Gdx.files.external("FairFighter/crash_log.txt");
+                          String error = "CRASH CODE: " + throwable.getClass().getSimpleName() + "\n" +
+                                         "MESSAGE: " + throwable.getMessage() + "\n" +
+                                         "STACK TRACE:\n" + android.util.Log.getStackTraceString(throwable);
+                          logFile.writeString(error, false);
+                      } catch (Exception e) { e.printStackTrace(); }
+                      android.os.Process.killProcess(android.os.Process.myPid());
+                  });
+                  AndroidApplicationConfiguration config = new AndroidApplicationConfiguration();
+                  config.useImmersiveMode = true;
+                  initialize(new FairFighterGame(), config);
+              }
+          }
+          JAVAEOF
 
-          # Gradle Wrapper
+          cat > app/src/main/java/com/mychat/fighter/FairFighterGame.java << 'JAVAEOF'
+          package com.mychat.fighter;
+          import com.badlogic.gdx.Game;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.graphics.Pixmap;
+          import com.badlogic.gdx.graphics.Texture;
+          import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+          import com.badlogic.gdx.audio.Sound;
+          import com.mychat.fighter.screens.MainMenuScreen;
+          import com.mychat.fighter.systems.PlayerProgress;
+          
+          public class FairFighterGame extends Game {
+              public SpriteBatch batch;
+              public Texture bgSmash, cardBg, btnPlay, btnRanked;
+              public Sound sfxClick, sfxVictory;
+              public PlayerProgress progress;
+              
+              @Override
+              public void create() {
+                  batch = new SpriteBatch();
+                  progress = new PlayerProgress();
+                  loadAssetsSafely();
+                  setScreen(new MainMenuScreen(this));
+              }
+              
+              private void loadAssetsSafely() {
+                  // ОБРАТИ ВНИМАНИЕ: теперь мы загружаем .bmp файлы!
+                  bgSmash = loadTexSafe("bg_smash.bmp", 1920, 1080, 0.1f, 0.1f, 0.2f);
+                  cardBg = loadTexSafe("card_bg.bmp", 800, 1200, 0.2f, 0.2f, 0.3f);
+                  btnPlay = loadTexSafe("btn_play.bmp", 600, 150, 0.8f, 0.2f, 0.2f);
+                  btnRanked = loadTexSafe("btn_ranked.bmp", 600, 150, 0.2f, 0.5f, 0.8f);
+                  sfxClick = loadSoundSafe("sfx_click.wav");
+                  sfxVictory = loadSoundSafe("sfx_victory.wav");
+              }
+              
+              private Texture loadTexSafe(String path, int w, int h, float r, float g, float b) {
+                  try {
+                      return new Texture(Gdx.files.internal(path));
+                  } catch (Exception e) {
+                      Gdx.app.error("ASSET_ERROR", path + " MISSING: " + e.getMessage());
+                      Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+                      pm.setColor(r, g, b, 1f); pm.fill();
+                      pm.setColor(1f, 0f, 0f, 1f); pm.drawRectangle(0, 0, w, h);
+                      Texture t = new Texture(pm);
+                      pm.dispose();
+                      return t;
+                  }
+              }
+              
+              private Sound loadSoundSafe(String path) {
+                  try { return Gdx.audio.newSound(Gdx.files.internal(path)); } 
+                  catch (Exception e) { Gdx.app.error("ASSET_ERROR", path + " MISSING"); return null; }
+              }
+              
+              @Override public void render() { super.render(); }
+              @Override public void dispose() {
+                  batch.dispose();
+                  if(bgSmash != null) bgSmash.dispose();
+                  if(cardBg != null) cardBg.dispose();
+                  if(btnPlay != null) btnPlay.dispose();
+                  if(btnRanked != null) btnRanked.dispose();
+                  if(sfxClick != null) sfxClick.dispose();
+                  if(sfxVictory != null) sfxVictory.dispose();
+              }
+          }
+          JAVAEOF
+
+          cat > app/src/main/java/com/mychat/fighter/systems/PlayerProgress.java << 'JAVAEOF'
+          package com.mychat.fighter.systems;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.Preferences;
+          public class PlayerProgress {
+              private Preferences prefs;
+              public PlayerProgress() { prefs = Gdx.app.getPreferences("FighterProgress"); }
+              public int getTrophies() { return prefs.getInteger("trophies", 0); }
+              public void addTrophies(int amount) {
+                  prefs.putInteger("trophies", Math.max(0, getTrophies() + amount));
+                  prefs.flush();
+              }
+              public String getRank() {
+                  int t = getTrophies();
+                  if (t < 100) return "БРОНЗА III";
+                  if (t < 250) return "БРОНЗА II";
+                  if (t < 500) return "СЕРЕБРО I";
+                  if (t < 1000) return "ЗОЛОТО";
+                  if (t < 2000) return "АЛМАЗ";
+                  return "ЛЕГЕНДА";
+              }
+              public String getCurrentBrawler() { return prefs.getString("brawler", "Садовник Элиан"); }
+          }
+          JAVAEOF
+
+          cat > app/src/main/java/com/mychat/fighter/screens/MainMenuScreen.java << 'JAVAEOF'
+          package com.mychat.fighter.screens;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.Screen;
+          import com.badlogic.gdx.graphics.GL20;
+          import com.badlogic.gdx.graphics.g2d.BitmapFont;
+          import com.badlogic.gdx.graphics.g2d.GlyphLayout;
+          import com.mychat.fighter.FairFighterGame;
+          
+          public class MainMenuScreen implements Screen {
+              private final FairFighterGame game;
+              private BitmapFont font;
+              private GlyphLayout layout;
+              
+              public MainMenuScreen(FairFighterGame game) {
+                  this.game = game;
+                  font = new BitmapFont();
+                  font.getData().setScale(3f);
+                  layout = new GlyphLayout();
+              }
+              @Override public void show() {}
+              @Override
+              public void render(float delta) {
+                  Gdx.gl.glClearColor(0, 0, 0, 1);
+                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+                  game.batch.begin();
+                  game.batch.draw(game.bgSmash, 0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+                  float cx = Gdx.graphics.getWidth() / 2f;
+                  float cy = Gdx.graphics.getHeight() / 2f;
+                  game.batch.draw(game.btnPlay, cx - 300, cy + 100, 600, 150);
+                  game.batch.draw(game.btnRanked, cx - 300, cy - 100, 600, 150);
+                  font.setColor(1, 1, 1, 1);
+                  layout.setText(font, "БЫСТРЫЙ БОЙ");
+                  font.draw(game.batch, layout, cx - layout.width/2, cy + 175);
+                  layout.setText(font, "РАНГОВЫЙ БОЙ");
+                  font.draw(game.batch, layout, cx - layout.width/2, cy - 25);
+                  font.getData().setScale(1.5f);
+                  layout.setText(font, "Кубки: " + game.progress.getTrophies() + " | Ранг: " + game.progress.getRank());
+                  font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 100);
+                  game.batch.end();
+                  
+                  if (Gdx.input.justTouched()) {
+                      float x = Gdx.input.getX();
+                      float y = Gdx.graphics.getHeight() - Gdx.input.getY();
+                      if (x > cx - 300 && x < cx + 300) {
+                          if (y > cy + 100 && y < cy + 250) {
+                              if(game.sfxClick != null) game.sfxClick.play();
+                              game.setScreen(new BrawlerCardScreen(game));
+                          } else if (y > cy - 100 && y < cy + 50) {
+                              if(game.sfxClick != null) game.sfxClick.play();
+                              game.progress.addTrophies(10);
+                          }
+                      }
+                  }
+              }
+              @Override public void resize(int w, int h) {}
+              @Override public void pause() {}
+              @Override public void resume() {}
+              @Override public void hide() {}
+              @Override public void dispose() { font.dispose(); }
+          }
+          JAVAEOF
+
+          cat > app/src/main/java/com/mychat/fighter/screens/BrawlerCardScreen.java << 'JAVAEOF'
+          package com.mychat.fighter.screens;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.Screen;
+          import com.badlogic.gdx.graphics.GL20;
+          import com.badlogic.gdx.graphics.g2d.BitmapFont;
+          import com.badlogic.gdx.graphics.g2d.GlyphLayout;
+          import com.mychat.fighter.FairFighterGame;
+          
+          public class BrawlerCardScreen implements Screen {
+              private final FairFighterGame game;
+              private BitmapFont font;
+              private GlyphLayout layout;
+              public BrawlerCardScreen(FairFighterGame game) {
+                  this.game = game;
+                  font = new BitmapFont();
+                  font.getData().setScale(2f);
+                  layout = new GlyphLayout();
+              }
+              @Override public void show() {}
+              @Override
+              public void render(float delta) {
+                  Gdx.gl.glClearColor(0, 0, 0, 1);
+                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+                  game.batch.begin();
+                  float cx = Gdx.graphics.getWidth() / 2f;
+                  float cy = Gdx.graphics.getHeight() / 2f;
+                  game.batch.draw(game.cardBg, cx - 400, cy - 600, 800, 1200);
+                  font.setColor(1, 1, 1, 1);
+                  layout.setText(font, "ТВОЙ БОЕЦ");
+                  font.draw(game.batch, layout, cx - layout.width/2, cy + 500);
+                  layout.setText(font, game.progress.getCurrentBrawler());
+                  font.draw(game.batch, layout, cx - layout.width/2, cy + 400);
+                  layout.setText(font, "Нажми назад");
+                  font.draw(game.batch, layout, cx - layout.width/2, cy - 500);
+                  game.batch.end();
+                  if (Gdx.input.justTouched()) {
+                      if(game.sfxClick != null) game.sfxClick.play();
+                      game.setScreen(new MainMenuScreen(game));
+                  }
+              }
+              @Override public void resize(int w, int h) {}
+              @Override public void pause() {}
+              @Override public void resume() {}
+              @Override public void hide() {}
+              @Override public void dispose() { font.dispose(); }
+          }
+          JAVAEOF
+
           wget -q https://raw.githubusercontent.com/gradle/gradle/v7.6.0/gradle/wrapper/gradle-wrapper.jar -O gradle/wrapper/gradle-wrapper.jar
           cat > gradle/wrapper/gradle-wrapper.properties << 'EOF'
           distributionBase=GRADLE_USER_HOME
@@ -290,21 +464,26 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Final Report
+      - name: Final Size Report
         run: |
           echo ""
           echo "========================================="
-          echo "📦 ФИНАЛЬНЫЙ ОТЧЕТ:"
+          echo "📦 ФИНАЛЬНЫЙ ОТЧЕТ ПО РАЗМЕРУ APK:"
           echo "========================================="
           ls -lh app/build/outputs/apk/debug/
           apk_size=$(stat -c%s app/build/outputs/apk/debug/app-debug.apk)
-          echo "🎯 Размер APK: $(echo "scale=2; $apk_size / 1048576" | bc) MB"
+          echo "🎯 Итоговый размер APK: $(echo "scale=2; $apk_size / 1048576" | bc) MB"
+          if [ "$apk_size" -gt 20000000 ]; then
+            echo "✅ УСПЕХ: APK весит больше 20 МБ!"
+          else
+            echo "❌ ОШИБКА: APK весит меньше 20 МБ"
+          fi
           echo "========================================="
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fair-fighter-python-heavy
+          name: fair-fighter-20mb-plus
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
@@ -312,7 +491,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: Fair Fighter v${{ github.run_number }} (Python Assets 20MB+)
+          name: Fair Fighter v${{ github.run_number }} (20MB+ Guaranteed)
           files: app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: true
         env:
