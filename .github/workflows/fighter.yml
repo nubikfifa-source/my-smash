@@ -1,4 +1,4 @@
-name: Build Fair Fighter APK (Android 14 Compatible)
+name: Build Fair Fighter APK (Final Fix)
 
 on:
   push:
@@ -38,6 +38,7 @@ jobs:
           
           cat > gradle.properties << 'EOF'
           android.useAndroidX=true
+          android.suppressUnsupportedCompileSdk=34
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           EOF
           
@@ -139,7 +140,6 @@ jobs:
                   config.useAccelerometer = false;
                   config.useCompass = false;
                   config.useImmersiveMode = true;
-                  config.hideStatusBar = true;
                   initialize(new FairFighterGame(), config);
               }
           }
@@ -457,7 +457,7 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fair-fighter-android14
+          name: fair-fighter-final
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
@@ -465,7 +465,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: Fair Fighter v${{ github.run_number }} (Android 14 Ready)
+          name: Fair Fighter v${{ github.run_number }} (Final)
           files: app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: true
         env:
