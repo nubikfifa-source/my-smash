@@ -1,4 +1,4 @@
-name: Build Fighter APK (Fixed Namespace)
+name: Build Fighter APK (Clean Syntax)
 
 on:
   push:
@@ -15,20 +15,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Generate Fixed Project Structure
+      - name: Generate Project
         run: |
           rm -rf app build gradle settings.gradle build.gradle gradle.properties
           mkdir -p app/src/main/java/com/mychat/fighter/{ai,input}
           mkdir -p app/src/main/res/values
           mkdir -p gradle/wrapper
           
-          # settings.gradle
           cat > settings.gradle << 'EOF'
           rootProject.name = "FairFighter"
           include ':app'
           EOF
           
-          # build.gradle (Project)
           cat > build.gradle << 'EOF'
           buildscript {
               repositories { google(); mavenCentral() }
@@ -38,20 +36,16 @@ jobs:
           task clean(type: Delete) { delete rootProject.buildDir }
           EOF
           
-          # gradle.properties
           cat > gradle.properties << 'EOF'
           android.useAndroidX=true
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           EOF
           
-          # app/build.gradle - ИСПРАВЛЕНИЕ: ДОБАВЛЕН NAMESPACE
           cat > app/build.gradle << 'EOF'
           apply plugin: 'com.android.application'
           
           android {
               compileSdkVersion 34
-              
-              # !!! КРИТИЧЕСКИ ВАЖНО ДЛЯ AGP 7.4.2 !!!
               namespace 'com.mychat.fighter'
               
               defaultConfig {
@@ -94,7 +88,6 @@ jobs:
           }
           EOF
           
-          # ProGuard Rules
           cat > app/proguard-rules.pro << 'EOF'
           -keep class com.badlogic.gdx.backends.android.** { *; }
           -keep class com.badlogic.gdx.controllers.** { *; }
@@ -104,7 +97,6 @@ jobs:
           -keep public class com.mychat.fighter.** { *; }
           EOF
           
-          # AndroidManifest.xml (package атрибут больше не обязателен, но оставим для совместимости)
           cat > app/src/main/AndroidManifest.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -130,7 +122,6 @@ jobs:
           </manifest>
           EOF
           
-          # MainActivity
           cat > app/src/main/java/com/mychat/fighter/AndroidLauncher.java << 'JAVAEOF'
           package com.mychat.fighter;
           import android.os.Bundle;
@@ -149,7 +140,6 @@ jobs:
           }
           JAVAEOF
           
-          # AI Bot System
           cat > app/src/main/java/com/mychat/fighter/ai/BotController.java << 'JAVAEOF'
           package com.mychat.fighter.ai;
           public class BotController {
@@ -180,7 +170,6 @@ jobs:
           }
           JAVAEOF
           
-          # Input Manager
           cat > app/src/main/java/com/mychat/fighter/input/InputManager.java << 'JAVAEOF'
           package com.mychat.fighter.input;
           import com.badlogic.gdx.controllers.Controller;
@@ -221,7 +210,6 @@ jobs:
           }
           JAVAEOF
           
-          # Gradle Wrapper
           wget -q https://raw.githubusercontent.com/gradle/gradle/v7.6.0/gradle/wrapper/gradle-wrapper.jar \
                -O gradle/wrapper/gradle-wrapper.jar
           cat > gradle/wrapper/gradle-wrapper.properties << 'EOF'
@@ -246,7 +234,7 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fair-fighter-final
+          name: fair-fighter-clean
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
@@ -254,7 +242,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: Fair Fighter v${{ github.run_number }} (FINAL FIX)
+          name: Fair Fighter v${{ github.run_number }} (CLEAN)
           files: app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: true
         env:
