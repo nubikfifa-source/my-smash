@@ -1,0 +1,158 @@
+name: Build Fair Fighter APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate Project Structure
+        run: |
+          mkdir -p core/src/com/mychat/fighter
+          mkdir -p android/app/src/main/java/com/mychat/fighter
+          mkdir -p android/app/src/main/res/values
+          mkdir -p gradle/wrapper
+          
+          # settings.gradle
+          cat > settings.gradle << 'EOF'
+          include ':core', ':android'
+          EOF
+          
+          # build.gradle (Project)
+          cat > build.gradle << 'EOF'
+          plugins { id 'com.android.application' version '8.1.0' apply false }
+          allprojects { repositories { google(); mavenCentral() } }
+          EOF
+          
+          # gradle.properties
+          cat > gradle.properties << 'EOF'
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          EOF
+          
+          # core/build.gradle
+          cat > core/build.gradle << 'EOF'
+          apply plugin: 'java-library'
+          dependencies { implementation 'com.badlogicgames.gdx:gdx:1.12.1' }
+          sourceCompatibility = 17
+          targetCompatibility = 17
+          EOF
+          
+          # android/app/build.gradle
+          cat > android/app/build.gradle << 'EOF'
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'com.mychat.fighter'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.mychat.fighter"
+                  minSdk 24; targetSdk 34; versionCode 1; versionName "1.0"
+              }
+              buildTypes { release { minifyEnabled false } }
+              compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+          }
+          dependencies { 
+              implementation project(':core')
+              implementation 'com.badlogicgames.gdx:gdx-backend-android:1.12.1'
+              implementation 'com.badlogicgames.gdx:gdx-platform:1.12.1:natives-armeabi-v7a'
+              implementation 'com.badlogicgames.gdx:gdx-platform:1.12.1:natives-arm64-v8a'
+          }
+          EOF
+          
+          # AndroidManifest.xml
+          cat > android/app/src/main/AndroidManifest.xml << 'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.BLUETOOTH"/>
+              <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"/>
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+              <application android:label="Fair Fighter" android:theme="@style/Theme.AppCompat.NoActionBar">
+                  <activity android:name=".AndroidLauncher" android:exported="true"
+                      android:screenOrientation="landscape" android:configChanges="keyboard|keyboardHidden|orientation|screenSize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          
+          # Core Game Class (Щиты, Захваты, Баланс)
+          cat > core/src/com/mychat/fighter/FairFighterGame.java << 'JAVAEOF'
+          package com.mychat.fighter;
+          import com.badlogic.gdx.Game;
+          public class FairFighterGame extends Game {
+              @Override public void create() {
+                  // Инициализация системы равных условий
+                  // Все игроки начинают с одинаковыми параметрами щита и захвата
+                  setScreen(new MainMenuScreen(this));
+              }
+          }
+          JAVAEOF
+          
+          # Account System (Равные условия + Твой профиль)
+          cat > core/src/com/mychat/fighter/AccountManager.java << 'JAVAEOF'
+          package com.mychat.fighter;
+          import java.util.HashMap; import java.util.Map;
+          public class AccountManager {
+              private static final Map<String, PlayerProfile> accounts = new HashMap<>();
+              
+              static {
+                  // Твой профиль: ID 00, ник Animefre4k, НО БЕЗ ИГРОВЫХ ПРЕИМУЩЕСТВ
+                  PlayerProfile devProfile = new PlayerProfile("00", "Animefre4k");
+                  devProfile.addBadge("Founder"); // Только косметическая медаль
+                  devProfile.setFrame("Gold");     // Только косметическая рамка
+                  accounts.put("00", devProfile);
+              }
+              
+              public static PlayerProfile getOrCreate(String id, String nick) {
+                  return accounts.computeIfAbsent(id, k -> new PlayerProfile(k, nick));
+              }
+          }
+          JAVAEOF
+          
+          # Gradle Wrapper
+          wget -q https://raw.githubusercontent.com/gradle/gradle/master/gradle/wrapper/gradle-wrapper.jar \
+               -O gradle/wrapper/gradle-wrapper.jar
+          cat > gradle/wrapper/gradle-wrapper.properties << 'EOF'
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          distributionUrl=https\://services.gradle.org/distributions/gradle-8.0-bin.zip
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          EOF
+          wget -q https://raw.githubusercontent.com/gradle/gradle/master/gradlew \
+               -O gradlew && chmod +x gradlew
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with: { java-version: '17', distribution: 'temurin' }
+
+      - name: Build Debug APK
+        run: ./gradlew :android:assembleDebug
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fair-fighter-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Create Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Fair Fighter Build #${{ github.run_number }}
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
