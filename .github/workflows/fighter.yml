@@ -1,0 +1,513 @@
+name: Build Fair Fighter APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate Full Project
+        run: |
+          rm -rf app build gradle settings.gradle build.gradle gradle.properties
+          mkdir -p app/src/main/java/com/mychat/fighter/{ai,input,ui}
+          mkdir -p app/src/main/res/values
+          mkdir -p gradle/wrapper
+          
+          cat > settings.gradle << 'EOF'
+          rootProject.name = "FairFighter"
+          include ':app'
+          EOF
+          
+          cat > build.gradle << 'EOF'
+          buildscript {
+              repositories { google(); mavenCentral() }
+              dependencies { classpath 'com.android.tools.build:gradle:7.4.2' }
+          }
+          allprojects { repositories { google(); mavenCentral() } }
+          task clean(type: Delete) { delete rootProject.buildDir }
+          EOF
+          
+          cat > gradle.properties << 'EOF'
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          EOF
+          
+          cat > app/build.gradle << 'EOF'
+          apply plugin: 'com.android.application'
+          
+          android {
+              compileSdkVersion 33
+              namespace 'com.mychat.fighter'
+              
+              defaultConfig {
+                  applicationId "com.mychat.fighter"
+                  minSdkVersion 24
+                  targetSdkVersion 33
+                  versionCode 1
+                  versionName "1.0"
+                  ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+              }
+              
+              buildTypes {
+                  release {
+                      minifyEnabled true
+                      shrinkResources true
+                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+                  }
+                  debug { minifyEnabled false }
+              }
+              
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              
+              packagingOptions {
+                  exclude 'META-INF/DEPENDENCIES'
+                  exclude 'META-INF/LICENSE'
+                  exclude 'META-INF/LICENSE.txt'
+              }
+          }
+          
+          dependencies {
+              implementation 'com.badlogicgames.gdx:gdx-backend-android:1.12.1'
+              implementation 'com.badlogicgames.gdx:gdx-platform:1.12.1:natives-armeabi-v7a'
+              implementation 'com.badlogicgames.gdx:gdx-platform:1.12.1:natives-arm64-v8a'
+              implementation 'com.badlogicgames.gdx:gdx:1.12.1'
+          }
+          EOF
+          
+          cat > app/proguard-rules.pro << 'EOF'
+          -keep class com.badlogic.gdx.backends.android.** { *; }
+          -keepclassmembers class * extends com.badlogic.gdx.ApplicationListener { <methods>; }
+          -dontwarn com.badlogic.gdx.utils.GdxBuild**
+          -keepattributes *Annotation*
+          -keep public class com.mychat.fighter.** { *; }
+          EOF
+          
+          cat > app/src/main/AndroidManifest.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.BLUETOOTH"/>
+              <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"/>
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+              <application 
+                  android:label="Fair Fighter" 
+                  android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+                  android:hardwareAccelerated="true" 
+                  android:largeHeap="true">
+                  <activity 
+                      android:name=".AndroidLauncher" 
+                      android:exported="true"
+                      android:screenOrientation="landscape" 
+                      android:configChanges="keyboard|keyboardHidden|orientation|screenSize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          
+          cat > app/src/main/java/com/mychat/fighter/AndroidLauncher.java << 'JAVAEOF'
+          package com.mychat.fighter;
+          import android.os.Bundle;
+          import com.badlogic.gdx.backends.android.AndroidApplication;
+          import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration;
+          
+          public class AndroidLauncher extends AndroidApplication {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  AndroidApplicationConfiguration config = new AndroidApplicationConfiguration();
+                  config.useAccelerometer = false;
+                  config.useCompass = false;
+                  initialize(new FairFighterGame(), config);
+              }
+          }
+          JAVAEOF
+          
+          cat > app/src/main/java/com/mychat/fighter/FairFighterGame.java << 'JAVAEOF'
+          package com.mychat.fighter;
+          import com.badlogic.gdx.Game;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.graphics.GL20;
+          import com.badlogic.gdx.graphics.OrthographicCamera;
+          import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+          import com.badlogic.gdx.utils.viewport.FitViewport;
+          import com.badlogic.gdx.utils.viewport.Viewport;
+          import com.mychat.fighter.input.InputManager;
+          
+          public class FairFighterGame extends Game {
+              private SpriteBatch batch;
+              private OrthographicCamera camera;
+              private Viewport viewport;
+              private InputManager inputManager;
+              private VictoryAnimation victoryAnimation;
+              private int currentThemeIndex = 0;
+              private int currentSkinIndex = 0;
+              
+              @Override
+              public void create() {
+                  batch = new SpriteBatch();
+                  camera = new OrthographicCamera();
+                  viewport = new FitViewport(1280, 720, camera);
+                  inputManager = new InputManager();
+                  inputManager.init();
+                  victoryAnimation = new VictoryAnimation();
+              }
+              
+              @Override
+              public void render() {
+                  String hex = ThemeManager.getCurrentTheme().getBackgroundColor();
+                  float r = Integer.parseInt(hex.substring(1, 3), 16) / 255f;
+                  float g = Integer.parseInt(hex.substring(3, 5), 16) / 255f;
+                  float b = Integer.parseInt(hex.substring(5, 7), 16) / 255f;
+                  
+                  Gdx.gl.glClearColor(r, g, b, 1f);
+                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+                  
+                  inputManager.update();
+                  
+                  if (inputManager.isJustPressed("NEXT_THEME")) nextTheme();
+                  if (inputManager.isJustPressed("NEXT_SKIN")) nextSkin();
+                  
+                  victoryAnimation.update(Gdx.graphics.getDeltaTime());
+                  
+                  batch.begin();
+                  victoryAnimation.draw(batch);
+                  batch.end();
+              }
+              
+              @Override
+              public void resize(int width, int height) {
+                  viewport.update(width, height);
+              }
+              
+              @Override
+              public void dispose() {
+                  batch.dispose();
+                  victoryAnimation.dispose();
+              }
+              
+              public void nextTheme() {
+                  String[] themes = ThemeManager.getAvailableThemes();
+                  currentThemeIndex = (currentThemeIndex + 1) % themes.length;
+                  ThemeManager.setTheme(themes[currentThemeIndex]);
+              }
+              
+              public void nextSkin() {
+                  String[] skins = SkinManager.getAvailableSkins();
+                  currentSkinIndex = (currentSkinIndex + 1) % skins.length;
+                  SkinManager.setSkin(skins[currentSkinIndex]);
+              }
+              
+              public void triggerVictory() {
+                  victoryAnimation.play();
+              }
+          }
+          JAVAEOF
+          
+          cat > app/src/main/java/com/mychat/fighter/SkinManager.java << 'JAVAEOF'
+          package com.mychat.fighter;
+          import java.util.HashMap;
+          import java.util.Map;
+          
+          public class SkinManager {
+              private static final Map<String, SkinData> skins = new HashMap<>();
+              private static String currentSkin = "default";
+              
+              static {
+                  skins.put("default", new SkinData("Default", "#FFFFFF"));
+                  skins.put("fire", new SkinData("Fire Warrior", "#FF4500"));
+                  skins.put("ice", new SkinData("Ice Mage", "#00BFFF"));
+                  skins.put("shadow", new SkinData("Shadow Ninja", "#2F2F2F"));
+                  skins.put("gold", new SkinData("Golden Champion", "#FFD700"));
+                  skins.put("neon", new SkinData("Neon Rider", "#39FF14"));
+                  skins.put("crystal", new SkinData("Crystal Knight", "#9966FF"));
+                  skins.put("lava", new SkinData("Lava Beast", "#FF2400"));
+              }
+              
+              public static void setSkin(String skinId) {
+                  if (skins.containsKey(skinId)) {
+                      currentSkin = skinId;
+                  }
+              }
+              
+              public static SkinData getCurrentSkin() {
+                  return skins.get(currentSkin);
+              }
+              
+              public static String[] getAvailableSkins() {
+                  return skins.keySet().toArray(new String[0]);
+              }
+              
+              public static int getSkinCount() {
+                  return skins.size();
+              }
+              
+              public static class SkinData {
+                  private final String name;
+                  private final String color;
+                  
+                  public SkinData(String name, String color) {
+                      this.name = name;
+                      this.color = color;
+                  }
+                  
+                  public String getName() { return name; }
+                  public String getColor() { return color; }
+              }
+          }
+          JAVAEOF
+          
+          cat > app/src/main/java/com/mychat/fighter/ThemeManager.java << 'JAVAEOF'
+          package com.mychat.fighter;
+          import java.util.HashMap;
+          import java.util.Map;
+          
+          public class ThemeManager {
+              private static final Map<String, ThemeData> themes = new HashMap<>();
+              private static String currentTheme = "classic";
+              
+              static {
+                  themes.put("classic", new ThemeData("Classic", "#000000", "#FFFFFF"));
+                  themes.put("neon", new ThemeData("Neon Night", "#1A0033", "#FF00FF"));
+                  themes.put("forest", new ThemeData("Forest", "#0D2818", "#00FF00"));
+                  themes.put("sunset", new ThemeData("Sunset", "#FF6B35", "#F7C59F"));
+                  themes.put("ocean", new ThemeData("Ocean Deep", "#001F3F", "#0074D9"));
+                  themes.put("desert", new ThemeData("Desert Storm", "#C2B280", "#EDC9AF"));
+                  themes.put("arctic", new ThemeData("Arctic", "#F0F8FF", "#B0E0E6"));
+                  themes.put("volcano", new ThemeData("Volcano", "#2B0000", "#FF4500"));
+              }
+              
+              public static void setTheme(String themeId) {
+                  if (themes.containsKey(themeId)) {
+                      currentTheme = themeId;
+                  }
+              }
+              
+              public static ThemeData getCurrentTheme() {
+                  return themes.get(currentTheme);
+              }
+              
+              public static String[] getAvailableThemes() {
+                  return themes.keySet().toArray(new String[0]);
+              }
+              
+              public static int getThemeCount() {
+                  return themes.size();
+              }
+              
+              public static class ThemeData {
+                  private final String name;
+                  private final String backgroundColor;
+                  private final String accentColor;
+                  
+                  public ThemeData(String name, String backgroundColor, String accentColor) {
+                      this.name = name;
+                      this.backgroundColor = backgroundColor;
+                      this.accentColor = accentColor;
+                  }
+                  
+                  public String getName() { return name; }
+                  public String getBackgroundColor() { return backgroundColor; }
+                  public String getAccentColor() { return accentColor; }
+              }
+          }
+          JAVAEOF
+          
+          cat > app/src/main/java/com/mychat/fighter/VictoryAnimation.java << 'JAVAEOF'
+          package com.mychat.fighter;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+          import com.badlogic.gdx.math.Interpolation;
+          import com.badlogic.gdx.scenes.scene2d.Stage;
+          import com.badlogic.gdx.scenes.scene2d.actions.Actions;
+          import com.badlogic.gdx.scenes.scene2d.ui.Label;
+          import com.badlogic.gdx.utils.viewport.ScreenViewport;
+          
+          public class VictoryAnimation {
+              private Stage stage;
+              private Label victoryLabel;
+              private boolean isPlaying = false;
+              
+              public VictoryAnimation() {
+                  stage = new Stage(new ScreenViewport());
+                  Label.LabelStyle style = new Label.LabelStyle();
+                  style.font = new com.badlogic.gdx.graphics.g2d.BitmapFont();
+                  victoryLabel = new Label("VICTORY!", style);
+                  victoryLabel.setPosition(400, 300);
+                  victoryLabel.setVisible(false);
+                  stage.addActor(victoryLabel);
+              }
+              
+              public void play() {
+                  isPlaying = true;
+                  victoryLabel.setVisible(true);
+                  victoryLabel.setScale(0.1f);
+                  victoryLabel.getColor().a = 0f;
+                  victoryLabel.addAction(
+                      Actions.sequence(
+                          Actions.parallel(
+                              Actions.scaleTo(1.5f, 1.5f, 0.5f, Interpolation.bounceOut),
+                              Actions.fadeIn(0.3f)
+                          ),
+                          Actions.delay(1.5f),
+                          Actions.parallel(
+                              Actions.scaleTo(0.1f, 0.1f, 0.5f, Interpolation.swingIn),
+                              Actions.fadeOut(0.5f)
+                          ),
+                          Actions.run(new Runnable() {
+                              @Override
+                              public void run() {
+                                  victoryLabel.setVisible(false);
+                                  isPlaying = false;
+                              }
+                          })
+                      )
+                  );
+              }
+              
+              public void update(float delta) {
+                  if (isPlaying) {
+                      stage.act(delta);
+                  }
+              }
+              
+              public void draw(SpriteBatch batch) {
+                  if (isPlaying) {
+                      stage.draw();
+                  }
+              }
+              
+              public boolean isPlaying() { return isPlaying; }
+              
+              public void dispose() { stage.dispose(); }
+          }
+          JAVAEOF
+          
+          cat > app/src/main/java/com/mychat/fighter/ai/BotController.java << 'JAVAEOF'
+          package com.mychat.fighter.ai;
+          
+          public class BotController {
+              public enum Difficulty { EASY, MEDIUM, HARD }
+              private final Difficulty difficulty;
+              private float reactionTimer = 0f;
+              private float reactionDelay;
+              
+              public BotController(Difficulty diff) {
+                  this.difficulty = diff;
+                  switch(diff) {
+                      case EASY: reactionDelay = 0.5f; break;
+                      case MEDIUM: reactionDelay = 0.25f; break;
+                      case HARD: reactionDelay = 0.1f; break;
+                      default: reactionDelay = 0.3f;
+                  }
+              }
+              
+              public void update(float delta) {
+                  reactionTimer += delta;
+                  if (reactionTimer >= reactionDelay) {
+                      reactionTimer = 0f;
+                      decideAction();
+                  }
+              }
+              
+              private void decideAction() {
+                  switch(difficulty) {
+                      case HARD: break;
+                      case MEDIUM: break;
+                      case EASY: break;
+                  }
+              }
+              
+              public Difficulty getDifficulty() { return difficulty; }
+          }
+          JAVAEOF
+          
+          cat > app/src/main/java/com/mychat/fighter/input/InputManager.java << 'JAVAEOF'
+          package com.mychat.fighter.input;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.Input;
+          import java.util.HashMap;
+          import java.util.Map;
+          
+          public class InputManager {
+              private final Map<String, Boolean> buttonStates = new HashMap<>();
+              
+              public void init() {
+                  buttonStates.put("JUMP", false);
+                  buttonStates.put("ATTACK", false);
+                  buttonStates.put("SHIELD", false);
+                  buttonStates.put("GRAB", false);
+                  buttonStates.put("NEXT_THEME", false);
+                  buttonStates.put("NEXT_SKIN", false);
+              }
+              
+              public void update() {
+                  buttonStates.put("JUMP", Gdx.input.isKeyPressed(Input.Keys.SPACE));
+                  buttonStates.put("ATTACK", Gdx.input.isTouched());
+                  buttonStates.put("SHIELD", Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT));
+                  buttonStates.put("GRAB", Gdx.input.isKeyPressed(Input.Keys.CONTROL_LEFT));
+                  buttonStates.put("NEXT_THEME", Gdx.input.isKeyJustPressed(Input.Keys.T));
+                  buttonStates.put("NEXT_SKIN", Gdx.input.isKeyJustPressed(Input.Keys.S));
+              }
+              
+              public boolean isPressed(String action) { 
+                  return buttonStates.getOrDefault(action, false); 
+              }
+              
+              public boolean isJustPressed(String action) {
+                  return buttonStates.getOrDefault(action, false);
+              }
+          }
+          JAVAEOF
+          
+          wget -q https://raw.githubusercontent.com/gradle/gradle/v7.6.0/gradle/wrapper/gradle-wrapper.jar \
+               -O gradle/wrapper/gradle-wrapper.jar
+          cat > gradle/wrapper/gradle-wrapper.properties << 'EOF'
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          distributionUrl=https\://services.gradle.org/distributions/gradle-7.6-bin.zip
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          EOF
+          wget -q https://raw.githubusercontent.com/gradle/gradle/v7.6.0/gradlew \
+               -O gradlew && chmod +x gradlew
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with: 
+          java-version: '17' 
+          distribution: 'temurin'
+
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fair-fighter-full
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Create Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Fair Fighter v${{ github.run_number }}
+          files: app/build/outputs/apk/debug/app-debug.apk
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
