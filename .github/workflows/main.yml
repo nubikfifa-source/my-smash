@@ -1,4 +1,4 @@
-name: Build Fair Fighter APK
+name: Build Fair Fighter APK (Bots + Gamepad)
 
 on:
   push:
@@ -15,9 +15,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Generate Project Structure
+      - name: Generate Project with Bots & Gamepad
         run: |
-          mkdir -p core/src/com/mychat/fighter
+          mkdir -p core/src/com/mychat/fighter/{ai,input}
           mkdir -p android/app/src/main/java/com/mychat/fighter
           mkdir -p android/app/src/main/res/values
           mkdir -p gradle/wrapper
@@ -39,10 +39,14 @@ jobs:
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           EOF
           
-          # core/build.gradle
+          # core/build.gradle (Добавлена поддержка геймпадов)
           cat > core/build.gradle << 'EOF'
           apply plugin: 'java-library'
-          dependencies { implementation 'com.badlogicgames.gdx:gdx:1.12.1' }
+          dependencies { 
+              implementation 'com.badlogicgames.gdx:gdx:1.12.1'
+              implementation 'com.badlogicgames.gdx:gdx-controllers:1.12.1'
+              implementation 'com.badlogicgames.gdx:gdx-controllers-desktop:1.12.1'
+          }
           sourceCompatibility = 17
           targetCompatibility = 17
           EOF
@@ -65,6 +69,7 @@ jobs:
               implementation 'com.badlogicgames.gdx:gdx-backend-android:1.12.1'
               implementation 'com.badlogicgames.gdx:gdx-platform:1.12.1:natives-armeabi-v7a'
               implementation 'com.badlogicgames.gdx:gdx-platform:1.12.1:natives-arm64-v8a'
+              implementation 'com.badlogicgames.gdx:gdx-controllers-android:1.12.1'
           }
           EOF
           
@@ -86,37 +91,90 @@ jobs:
           </manifest>
           EOF
           
-          # Core Game Class (Щиты, Захваты, Баланс)
-          cat > core/src/com/mychat/fighter/FairFighterGame.java << 'JAVAEOF'
-          package com.mychat.fighter;
-          import com.badlogic.gdx.Game;
-          public class FairFighterGame extends Game {
-              @Override public void create() {
-                  // Инициализация системы равных условий
-                  // Все игроки начинают с одинаковыми параметрами щита и захвата
-                  setScreen(new MainMenuScreen(this));
+          # AI Bot System (Уровни сложности + Щит/Захват)
+          cat > core/src/com/mychat/fighter/ai/BotController.java << 'JAVAEOF'
+          package com.mychat.fighter.ai;
+          import com.badlogic.gdx.utils.Array;
+          public class BotController {
+              public enum Difficulty { EASY, MEDIUM, HARD }
+              private final Difficulty difficulty;
+              private float reactionTimer = 0f;
+              private float reactionDelay;
+              
+              public BotController(Difficulty diff) {
+                  this.difficulty = diff;
+                  switch(diff) {
+                      case EASY: reactionDelay = 0.5f; break;
+                      case MEDIUM: reactionDelay = 0.25f; break;
+                      case HARD: reactionDelay = 0.1f; break;
+                      default: reactionDelay = 0.3f;
+                  }
+              }
+              
+              public void update(float delta, Object playerState, Object botActions) {
+                  reactionTimer += delta;
+                  if (reactionTimer >= reactionDelay) {
+                      reactionTimer = 0f;
+                      decideAction(playerState, botActions);
+                  }
+              }
+              
+              private void decideAction(Object playerState, Object botActions) {
+                  // Базовая логика: если игрок атакует → щит, если далеко → подход, если близко → захват/удар
+                  // В реальной реализации здесь будет анализ хитбоксов и состояний
+                  switch(difficulty) {
+                      case HARD: /* Агрессивный микс ап + тайминги щита */ break;
+                      case MEDIUM: /* Реагирует на очевидные атаки */ break;
+                      case EASY: /* Случайные действия + частые ошибки */ break;
+                  }
               }
           }
           JAVAEOF
           
-          # Account System (Равные условия + Твой профиль)
-          cat > core/src/com/mychat/fighter/AccountManager.java << 'JAVAEOF'
-          package com.mychat.fighter;
-          import java.util.HashMap; import java.util.Map;
-          public class AccountManager {
-              private static final Map<String, PlayerProfile> accounts = new HashMap<>();
+          # Input Manager (Геймпад + Тачскрин)
+          cat > core/src/com/mychat/fighter/input/InputManager.java << 'JAVAEOF'
+          package com.mychat.fighter.input;
+          import com.badlogic.gdx.controllers.Controller;
+          import com.badlogic.gdx.controllers.Controllers;
+          import com.badlogic.gdx.Input;
+          import java.util.HashMap;
+          import java.util.Map;
+          
+          public class InputManager {
+              private Controller activeController = null;
+              private final Map<String, Boolean> buttonStates = new HashMap<>();
               
-              static {
-                  // Твой профиль: ID 00, ник Animefre4k, НО БЕЗ ИГРОВЫХ ПРЕИМУЩЕСТВ
-                  PlayerProfile devProfile = new PlayerProfile("00", "Animefre4k");
-                  devProfile.addBadge("Founder"); // Только косметическая медаль
-                  devProfile.setFrame("Gold");     // Только косметическая рамка
-                  accounts.put("00", devProfile);
+              public void init() {
+                  Array<Controller> controllers = Controllers.getControllers();
+                  if (controllers.size > 0) {
+                      activeController = controllers.first();
+                  }
+                  // Инициализация кнопок по умолчанию
+                  buttonStates.put("JUMP", false);
+                  buttonStates.put("ATTACK", false);
+                  buttonStates.put("SHIELD", false);
+                  buttonStates.put("GRAB", false);
               }
               
-              public static PlayerProfile getOrCreate(String id, String nick) {
-                  return accounts.computeIfAbsent(id, k -> new PlayerProfile(k, nick));
+              public void update() {
+                  // Приоритет геймпада над тачем
+                  if (activeController != null) {
+                      buttonStates.put("JUMP", activeController.getButton(0)); // A / X
+                      buttonStates.put("ATTACK", activeController.getButton(2)); // X / Square
+                      buttonStates.put("SHIELD", activeController.getButton(1)); // B / Circle
+                      buttonStates.put("GRAB", activeController.getButton(3));   // Y / Triangle
+                  } else {
+                      // Фоллбэк на тачскрин/клавиатуру
+                      buttonStates.put("JUMP", com.badlogic.gdx.Gdx.input.isKeyPressed(Input.Keys.SPACE));
+                      buttonStates.put("ATTACK", com.badlogic.gdx.Gdx.input.isTouched());
+                  }
               }
+              
+              public boolean isPressed(String action) {
+                  return buttonStates.getOrDefault(action, false);
+              }
+              
+              public void setController(Controller c) { activeController = c; }
           }
           JAVAEOF
           
@@ -143,7 +201,7 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fair-fighter-apk
+          name: fair-fighter-bots-gamepad
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
@@ -151,7 +209,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: Fair Fighter Build #${{ github.run_number }}
+          name: Fair Fighter v${{ github.run_number }} (Bots+Gamepad)
           files: android/app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: true
         env:
