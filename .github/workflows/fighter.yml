@@ -1,4 +1,4 @@
-name: Build Fair Fighter APK
+name: Build Fair Fighter APK (Android 14 Compatible)
 
 on:
   push:
@@ -45,16 +45,18 @@ jobs:
           apply plugin: 'com.android.application'
           
           android {
-              compileSdkVersion 33
+              compileSdkVersion 34
               namespace 'com.mychat.fighter'
               
               defaultConfig {
                   applicationId "com.mychat.fighter"
                   minSdkVersion 24
-                  targetSdkVersion 33
+                  targetSdkVersion 34
                   versionCode 1
                   versionName "1.0"
-                  ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+                  ndk { 
+                      abiFilters 'armeabi-v7a', 'arm64-v8a' 
+                  }
               }
               
               buildTypes {
@@ -63,7 +65,9 @@ jobs:
                       shrinkResources true
                       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
                   }
-                  debug { minifyEnabled false }
+                  debug { 
+                      minifyEnabled false 
+                  }
               }
               
               compileOptions {
@@ -75,6 +79,7 @@ jobs:
                   exclude 'META-INF/DEPENDENCIES'
                   exclude 'META-INF/LICENSE'
                   exclude 'META-INF/LICENSE.txt'
+                  exclude 'META-INF/NOTICE'
               }
           }
           
@@ -104,12 +109,13 @@ jobs:
                   android:label="Fair Fighter" 
                   android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
                   android:hardwareAccelerated="true" 
-                  android:largeHeap="true">
+                  android:largeHeap="true"
+                  android:enableOnBackInvokedCallback="true">
                   <activity 
                       android:name=".AndroidLauncher" 
                       android:exported="true"
                       android:screenOrientation="landscape" 
-                      android:configChanges="keyboard|keyboardHidden|orientation|screenSize">
+                      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
@@ -132,6 +138,8 @@ jobs:
                   AndroidApplicationConfiguration config = new AndroidApplicationConfiguration();
                   config.useAccelerometer = false;
                   config.useCompass = false;
+                  config.useImmersiveMode = true;
+                  config.hideStatusBar = true;
                   initialize(new FairFighterGame(), config);
               }
           }
@@ -169,6 +177,8 @@ jobs:
               
               @Override
               public void render() {
+                  if (Gdx.gl == null) return;
+                  
                   String hex = ThemeManager.getCurrentTheme().getBackgroundColor();
                   float r = Integer.parseInt(hex.substring(1, 3), 16) / 255f;
                   float g = Integer.parseInt(hex.substring(3, 5), 16) / 255f;
@@ -184,6 +194,7 @@ jobs:
                   
                   victoryAnimation.update(Gdx.graphics.getDeltaTime());
                   
+                  batch.setProjectionMatrix(camera.combined);
                   batch.begin();
                   victoryAnimation.draw(batch);
                   batch.end();
@@ -191,7 +202,7 @@ jobs:
               
               @Override
               public void resize(int width, int height) {
-                  viewport.update(width, height);
+                  viewport.update(width, height, true);
               }
               
               @Override
@@ -239,32 +250,17 @@ jobs:
               }
               
               public static void setSkin(String skinId) {
-                  if (skins.containsKey(skinId)) {
-                      currentSkin = skinId;
-                  }
+                  if (skins.containsKey(skinId)) currentSkin = skinId;
               }
               
-              public static SkinData getCurrentSkin() {
-                  return skins.get(currentSkin);
-              }
-              
-              public static String[] getAvailableSkins() {
-                  return skins.keySet().toArray(new String[0]);
-              }
-              
-              public static int getSkinCount() {
-                  return skins.size();
-              }
+              public static SkinData getCurrentSkin() { return skins.get(currentSkin); }
+              public static String[] getAvailableSkins() { return skins.keySet().toArray(new String[0]); }
+              public static int getSkinCount() { return skins.size(); }
               
               public static class SkinData {
                   private final String name;
                   private final String color;
-                  
-                  public SkinData(String name, String color) {
-                      this.name = name;
-                      this.color = color;
-                  }
-                  
+                  public SkinData(String name, String color) { this.name = name; this.color = color; }
                   public String getName() { return name; }
                   public String getColor() { return color; }
               }
@@ -292,34 +288,20 @@ jobs:
               }
               
               public static void setTheme(String themeId) {
-                  if (themes.containsKey(themeId)) {
-                      currentTheme = themeId;
-                  }
+                  if (themes.containsKey(themeId)) currentTheme = themeId;
               }
               
-              public static ThemeData getCurrentTheme() {
-                  return themes.get(currentTheme);
-              }
-              
-              public static String[] getAvailableThemes() {
-                  return themes.keySet().toArray(new String[0]);
-              }
-              
-              public static int getThemeCount() {
-                  return themes.size();
-              }
+              public static ThemeData getCurrentTheme() { return themes.get(currentTheme); }
+              public static String[] getAvailableThemes() { return themes.keySet().toArray(new String[0]); }
+              public static int getThemeCount() { return themes.size(); }
               
               public static class ThemeData {
                   private final String name;
                   private final String backgroundColor;
                   private final String accentColor;
-                  
-                  public ThemeData(String name, String backgroundColor, String accentColor) {
-                      this.name = name;
-                      this.backgroundColor = backgroundColor;
-                      this.accentColor = accentColor;
+                  public ThemeData(String name, String bg, String accent) { 
+                      this.name = name; this.backgroundColor = bg; this.accentColor = accent; 
                   }
-                  
                   public String getName() { return name; }
                   public String getBackgroundColor() { return backgroundColor; }
                   public String getAccentColor() { return accentColor; }
@@ -346,6 +328,7 @@ jobs:
                   stage = new Stage(new ScreenViewport());
                   Label.LabelStyle style = new Label.LabelStyle();
                   style.font = new com.badlogic.gdx.graphics.g2d.BitmapFont();
+                  style.fontColor = new com.badlogic.gdx.graphics.Color(1, 1, 1, 1);
                   victoryLabel = new Label("VICTORY!", style);
                   victoryLabel.setPosition(400, 300);
                   victoryLabel.setVisible(false);
@@ -380,26 +363,20 @@ jobs:
               }
               
               public void update(float delta) {
-                  if (isPlaying) {
-                      stage.act(delta);
-                  }
+                  if (isPlaying) stage.act(delta);
               }
               
               public void draw(SpriteBatch batch) {
-                  if (isPlaying) {
-                      stage.draw();
-                  }
+                  if (isPlaying) stage.draw();
               }
               
               public boolean isPlaying() { return isPlaying; }
-              
               public void dispose() { stage.dispose(); }
           }
           JAVAEOF
           
           cat > app/src/main/java/com/mychat/fighter/ai/BotController.java << 'JAVAEOF'
           package com.mychat.fighter.ai;
-          
           public class BotController {
               public enum Difficulty { EASY, MEDIUM, HARD }
               private final Difficulty difficulty;
@@ -415,23 +392,12 @@ jobs:
                       default: reactionDelay = 0.3f;
                   }
               }
-              
               public void update(float delta) {
                   reactionTimer += delta;
                   if (reactionTimer >= reactionDelay) {
                       reactionTimer = 0f;
-                      decideAction();
                   }
               }
-              
-              private void decideAction() {
-                  switch(difficulty) {
-                      case HARD: break;
-                      case MEDIUM: break;
-                      case EASY: break;
-                  }
-              }
-              
               public Difficulty getDifficulty() { return difficulty; }
           }
           JAVAEOF
@@ -464,18 +430,12 @@ jobs:
                   buttonStates.put("NEXT_SKIN", Gdx.input.isKeyJustPressed(Input.Keys.S));
               }
               
-              public boolean isPressed(String action) { 
-                  return buttonStates.getOrDefault(action, false); 
-              }
-              
-              public boolean isJustPressed(String action) {
-                  return buttonStates.getOrDefault(action, false);
-              }
+              public boolean isPressed(String action) { return buttonStates.getOrDefault(action, false); }
+              public boolean isJustPressed(String action) { return buttonStates.getOrDefault(action, false); }
           }
           JAVAEOF
           
-          wget -q https://raw.githubusercontent.com/gradle/gradle/v7.6.0/gradle/wrapper/gradle-wrapper.jar \
-               -O gradle/wrapper/gradle-wrapper.jar
+          wget -q https://raw.githubusercontent.com/gradle/gradle/v7.6.0/gradle/wrapper/gradle-wrapper.jar -O gradle/wrapper/gradle-wrapper.jar
           cat > gradle/wrapper/gradle-wrapper.properties << 'EOF'
           distributionBase=GRADLE_USER_HOME
           distributionPath=wrapper/dists
@@ -483,8 +443,7 @@ jobs:
           zipStoreBase=GRADLE_USER_HOME
           zipStorePath=wrapper/dists
           EOF
-          wget -q https://raw.githubusercontent.com/gradle/gradle/v7.6.0/gradlew \
-               -O gradlew && chmod +x gradlew
+          wget -q https://raw.githubusercontent.com/gradle/gradle/v7.6.0/gradlew -O gradlew && chmod +x gradlew
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -498,7 +457,7 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fair-fighter-full
+          name: fair-fighter-android14
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
@@ -506,7 +465,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: Fair Fighter v${{ github.run_number }}
+          name: Fair Fighter v${{ github.run_number }} (Android 14 Ready)
           files: app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: true
         env:
