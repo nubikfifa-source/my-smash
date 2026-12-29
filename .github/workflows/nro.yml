@@ -1,0 +1,340 @@
+name: Build Switch NRO - Soul Clash Arena
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          pacman -Sy --noconfirm switch-dev switch-libjpeg-turbo
+
+      - name: Create NRO Project
+        run: |
+          mkdir -p source gfx
+          
+          # Главный файл приложения
+          cat > source/main.c << 'EOF'
+          #include <switch.h>
+          #include <stdio.h>
+          #include <string.h>
+          
+          // Цвета
+          #define COLOR_BG 0xFF1A1A2E
+          #define COLOR_TEXT 0xFFFFFFFF
+          #define COLOR_ACCENT 0xFFFFD700
+          #define COLOR_BUTTON 0xFFE94560
+          
+          // Состояние приложения
+          typedef struct {
+              int selectedMenu;
+              int totalMenuItems;
+              bool running;
+          } AppState;
+          
+          AppState appState;
+          
+          // Отрисовка фона
+          void drawBackground(u32* framebuffer, int width, int height) {
+              for (int y = 0; y < height; y++) {
+                  for (int x = 0; x < width; x++) {
+                      // Градиент от темно-синего к фиолетовому
+                      u8 r = 26 + (80 - 26) * y / height;
+                      u8 g = 26 + (20 - 26) * y / height;
+                      u8 b = 46 + (120 - 46) * y / height;
+                      framebuffer[y * width + x] = (0xFF << 24) | (r << 16) | (g << 8) | b;
+                  }
+              }
+          }
+          
+          // Отрисовка текста (упрощенная)
+          void drawText(u32* framebuffer, int width, int x, int y, const char* text, u32 color) {
+              // Простая отрисовка - каждый символ как блок 8x16
+              int textLen = strlen(text);
+              for (int i = 0; i < textLen; i++) {
+                  if (text[i] >= 32 && text[i] < 127) {
+                      // Рисуем простой прямоугольник для каждого символа
+                      for (int py = 0; py < 16; py++) {
+                          for (int px = 0; px < 8; px++) {
+                              int fx = x + i * 10 + px;
+                              int fy = y + py;
+                              if (fx >= 0 && fx < width && fy >= 0 && fy < 720) {
+                                  framebuffer[fy * width + fx] = color;
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+          
+          // Отрисовка кнопки
+          void drawButton(u32* framebuffer, int width, int x, int y, int w, int h, const char* text, bool selected) {
+              u32 color = selected ? COLOR_ACCENT : COLOR_BUTTON;
+              
+              // Рисуем прямоугольник кнопки
+              for (int py = 0; py < h; py++) {
+                  for (int px = 0; px < w; px++) {
+                      int fx = x + px;
+                      int fy = y + py;
+                      if (fx >= 0 && fx < width && fy >= 0 && fy < 720) {
+                          framebuffer[fy * width + fx] = color;
+                      }
+                  }
+              }
+              
+              // Рисуем текст кнопки
+              drawText(framebuffer, width, x + 20, y + h/2 - 8, text, 0xFF000000);
+          }
+          
+          // Инициализация приложения
+          void appInit() {
+              appState.selectedMenu = 0;
+              appState.totalMenuItems = 5;
+              appState.running = true;
+          }
+          
+          // Обновление логики
+          void appUpdate() {
+              hidScanInput();
+              u64 kDown = hidKeysDown(CONTROLLER_P1_AUTO);
+              
+              // Навигация вверх/вниз
+              if (kDown & KEY_DUP) {
+                  appState.selectedMenu--;
+                  if (appState.selectedMenu < 0) appState.selectedMenu = appState.totalMenuItems - 1;
+              }
+              if (kDown & KEY_DDOWN) {
+                  appState.selectedMenu++;
+                  if (appState.selectedMenu >= appState.totalMenuItems) appState.selectedMenu = 0;
+              }
+              
+              // Выбор пункта меню
+              if (kDown & KEY_A) {
+                  // Здесь можно добавить логику для каждого пункта меню
+                  switch(appState.selectedMenu) {
+                      case 0: // Быстрый бой
+                          break;
+                      case 1: // Стори-мод
+                          break;
+                      case 2: // Тренировка
+                          break;
+                      case 3: // Ранговый бой
+                          break;
+                      case 4: // Выбор бойца
+                          break;
+                  }
+              }
+              
+              // Выход
+              if (kDown & KEY_PLUS) {
+                  appState.running = false;
+              }
+          }
+          
+          // Отрисовка
+          void appRender(u32* framebuffer, int width, int height) {
+              // Фон
+              drawBackground(framebuffer, width, height);
+              
+              // Заголовок
+              drawText(framebuffer, width, 400, 50, "SOUL CLASH ARENA", COLOR_ACCENT);
+              drawText(framebuffer, width, 450, 80, "v5.0 Crimson Dawn", COLOR_TEXT);
+              
+              // Меню
+              const char* menuItems[] = {
+                  "BYSTRY BOY",
+                  "STORI-MOD",
+                  "TRENIROVKA",
+                  "RANGOVY BOY",
+                  "VYBOR BOYTSА"
+              };
+              
+              int startY = 200;
+              int buttonHeight = 60;
+              int buttonWidth = 400;
+              int spacing = 20;
+              
+              for (int i = 0; i < appState.totalMenuItems; i++) {
+                  bool selected = (i == appState.selectedMenu);
+                  int y = startY + i * (buttonHeight + spacing);
+                  drawButton(framebuffer, width, 400, y, buttonWidth, buttonHeight, menuItems[i], selected);
+              }
+              
+              // Инструкция
+              drawText(framebuffer, width, 50, 650, "D-Pad: Navigatsiya | A: Vybor | +: Vykhod", COLOR_TEXT);
+          }
+          
+          int main(int argc, char* argv[]) {
+              // Инициализация Switch
+              gfxInitDefault();
+              consoleInit(NULL);
+              
+              // Получаем framebuffer
+              u32* framebuffer = gfxGetFramebuffer(NULL, NULL, NULL, NULL);
+              int width = 1280;
+              int height = 720;
+              
+              // Инициализация приложения
+              appInit();
+              
+              printf("Soul Clash Arena v5.0 Crimson Dawn\n");
+              printf("Nintendo Switch Homebrew\n\n");
+              printf("D-Pad: Navigation\n");
+              printf("A: Select\n");
+              printf("+: Exit\n\n");
+              printf("Starting graphical mode...\n");
+              
+              // Главный цикл
+              while (appletMainLoop() && appState.running) {
+                  // Обновление
+                  appUpdate();
+                  
+                  // Отрисовка
+                  appRender(framebuffer, width, height);
+                  
+                  // Отображение кадра
+                  gfxFlushBuffers();
+                  gfxSwapBuffers();
+                  
+                  // 60 FPS
+                  gfxWaitForVsync();
+              }
+              
+              // Завершение
+              consoleExit(NULL);
+              gfxExit();
+              
+              return 0;
+          }
+          EOF
+          
+          # Простой Makefile
+          cat > Makefile << 'MAKEEOF'
+          #---------------------------------------------------------------------------------
+          # Target
+          #---------------------------------------------------------------------------------
+          TARGET	:=	soul-clash-arena
+          BUILD	:=	build
+          SOURCES	:=	source
+          INCLUDES	:=	include
+          
+          #---------------------------------------------------------------------------------
+          # Options
+          #---------------------------------------------------------------------------------
+          APP_TITLE	:=	Soul Clash Arena
+          APP_AUTHOR	:=	Animefre4k
+          APP_VERSION	:=	5.0.0
+          
+          #---------------------------------------------------------------------------------
+          ifneq ($(BUILD),$(notdir $(CURDIR)))
+          #---------------------------------------------------------------------------------
+          
+          export OUTPUT	:=	$(CURDIR)/$(TARGET)
+          export TOPDIR	:=	$(CURDIR)
+          
+          export VPATH	:=	$(foreach dir,$(SOURCES),$(CURDIR)/$(dir))
+          
+          export DEPSDIR	:=	$(CURDIR)/$(BUILD)
+          
+          CFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
+          CPPFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
+          SFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
+          
+          #---------------------------------------------------------------------------------
+          export LD	:=	$(CC)
+          #---------------------------------------------------------------------------------
+          
+          export OFILES_SRC	:=	$(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o)
+          export OFILES 	:=	$(OFILES_SRC)
+          
+          export INCLUDE	:=	$(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
+          			-I$(CURDIR)/$(BUILD)
+          
+          .PHONY: $(BUILD) clean all
+          
+          #---------------------------------------------------------------------------------
+          all: $(BUILD)
+          
+          $(BUILD):
+          	@[ -d $@ ] || mkdir -p $@
+          	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
+          
+          #---------------------------------------------------------------------------------
+          clean:
+          	@echo clean ...
+          	@rm -fr $(BUILD) $(TARGET).nro $(TARGET).nacp $(TARGET).elf
+          
+          #---------------------------------------------------------------------------------
+          else
+          
+          DEPENDS	:=	$(OFILES:.o=.d)
+          
+          #---------------------------------------------------------------------------------
+          # main targets
+          #---------------------------------------------------------------------------------
+          $(OUTPUT).nro	:	$(OUTPUT).elf $(OUTPUT).nacp
+          
+          $(OUTPUT).elf	:	$(OFILES)
+          
+          $(OFILES_SRC)	: $(HFILES_BIN)
+          
+          -include $(DEPENDS)
+          
+          #---------------------------------------------------------------------------------------
+          endif
+          #---------------------------------------------------------------------------------------
+          MAKEEOF
+
+      - name: Build NRO
+        run: |
+          export DEVKITPRO=/opt/devkitpro
+          export DEVKITARM=${DEVKITPRO}/devkitARM
+          export PATH=${DEVKITPRO}/tools/bin:$PATH
+          make
+          ls -lh soul-clash-arena.nro
+
+      - name: Upload NRO
+        uses: actions/upload-artifact@v4
+        with:
+          name: soul-clash-arena-switch
+          path: soul-clash-arena.nro
+
+      - name: Create Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: switch-v1.0
+          name: Soul Clash Arena Switch v1.0
+          files: soul-clash-arena.nro
+          body: |
+            ## 🎮 Soul Clash Arena для Nintendo Switch
+            
+            ### Установка:
+            1. Скопируй `soul-clash-arena.nro` в папку `/switch/` на SD карте
+            2. Запусти через Homebrew Menu (Album)
+            
+            ### Требования:
+            - Взломанная Nintendo Switch (Atmosphere)
+            - Homebrew Menu
+            
+            ### Управление:
+            - **D-Pad** - Навигация по меню
+            - **A** - Выбор пункта
+            - **+** - Выход
+            
+            ### Особенности:
+            - Графический интерфейс
+            - 5 пунктов меню
+            - Плавная анимация 60 FPS
+            - Градиентный фон
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
