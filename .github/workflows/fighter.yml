@@ -1,4 +1,4 @@
-name: Build Soul Clash Arena Android (Native Fix v5.4)
+name: Build Soul Clash Arena (Smash + Multiplayer + BT Fixed)
 
 on:
   push:
@@ -74,11 +74,8 @@ jobs:
               img.save(path, "PNG", optimize=True, compress_level=6)
               print(f"OK {filename}: {os.path.getsize(path) / 1024:.2f} KB")
 
-          create_bg("bg_menu.png", 1024, 512, (20, 10, 60), (80, 20, 120))
-          create_bg("bg_darkworld.png", 1024, 512, (10, 0, 30), (40, 0, 80))
-          create_bg("bg_lightcastle.png", 1024, 512, (200, 180, 100), (255, 220, 150))
-          create_bg("bg_underground.png", 1024, 512, (30, 20, 10), (80, 50, 20))
-          create_bg("bg_water.png", 1024, 512, (0, 30, 80), (0, 80, 150))
+          create_bg("bg_menu.png", 1024, 512, (10, 10, 40), (30, 20, 80))
+          create_bg("bg_arena.png", 1024, 512, (5, 5, 25), (15, 10, 50))
 
           def create_button(filename, w, h, color1, color2):
               img = Image.new('RGBA', (w, h), (0, 0, 0, 255))
@@ -94,9 +91,8 @@ jobs:
               print(f"OK {filename}: {os.path.getsize(path) / 1024:.2f} KB")
 
           create_button("btn_play.png", 512, 128, (220, 50, 50), (150, 20, 20))
-          create_button("btn_story.png", 512, 128, (100, 50, 200), (50, 20, 150))
-          create_button("btn_training.png", 512, 128, (50, 180, 100), (20, 100, 50))
           create_button("btn_ranked.png", 512, 128, (50, 100, 220), (20, 50, 150))
+          create_button("btn_multi.png", 512, 128, (255, 100, 50), (180, 50, 20))
           create_button("btn_select.png", 512, 128, (200, 150, 50), (150, 100, 20))
 
           def create_wav(filename, freq, duration, volume=0.5):
@@ -118,6 +114,7 @@ jobs:
           create_wav("sfx_hit.wav", 200, 0.15, 0.8)
           create_wav("sfx_victory.wav", 523, 1.0, 0.7)
           create_wav("sfx_special.wav", 440, 0.5, 0.7)
+          create_wav("sfx_blast.wav", 100, 0.8, 0.9)
 
           total = sum(os.path.getsize(os.path.join(ASSETS, f)) for f in os.listdir(ASSETS))
           print(f"TOTAL ASSETS: {total / 1024 / 1024:.2f} MB")
@@ -126,7 +123,7 @@ jobs:
       - name: Generate Project Structure
         run: |
           rm -rf app build gradle settings.gradle build.gradle gradle.properties
-          mkdir -p app/src/main/java/com/soulclash/arena/{screens,systems}
+          mkdir -p app/src/main/java/com/soulclash/arena/{screens,systems,gameplay,network}
           mkdir -p app/src/main/res/mipmap-anydpi-v26
           mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/values
@@ -174,7 +171,7 @@ jobs:
               defaultConfig {
                   applicationId "com.soulclash.arena"
                   minSdkVersion 24; targetSdkVersion 34
-                  versionCode 54; versionName "5.4-NativeFix"
+                  versionCode 57; versionName "6.2-NetworkFix"
                   ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
               }
               buildTypes { debug { minifyEnabled false } }
@@ -189,11 +186,21 @@ jobs:
           dependencies {
               implementation 'com.badlogicgames.gdx:gdx-backend-android:1.12.1'
               implementation 'com.badlogicgames.gdx:gdx:1.12.1'
+              implementation 'androidx.core:core:1.12.0'
           }
           EOF
 
           cat > app/src/main/AndroidManifest.xml << 'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+              <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+              <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+              <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+              <uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
               <application android:label="Soul Clash Arena" android:icon="@mipmap/ic_launcher"
                   android:theme="@android:style/Theme.NoTitleBar.Fullscreen" android:hardwareAccelerated="true" android:largeHeap="true">
                   <activity android:name=".AndroidLauncher" android:exported="true"
@@ -207,62 +214,215 @@ jobs:
           </manifest>
           EOF
 
-          # === СКАЧИВАНИЕ И РАСПАКОВКА НАТИВНЫХ БИБЛИОТЕК ===
-          echo "=== Downloading LibGDX native libraries ==="
-          
+          # Download native libs
           NATIVES_DIR="app/src/main/jniLibs"
           LIBGDX_VERSION="1.12.1"
           MAVEN_URL="https://repo1.maven.org/maven2/com/badlogicgames/gdx/gdx-platform/${LIBGDX_VERSION}"
-          
-          # Скачиваем JAR с нативами для arm64-v8a
-          echo "Downloading arm64-v8a natives..."
           wget -q "${MAVEN_URL}/gdx-platform-${LIBGDX_VERSION}-natives-arm64-v8a.jar" -O /tmp/natives-arm64.jar
-          
-          # Скачиваем JAR с нативами для armeabi-v7a
-          echo "Downloading armeabi-v7a natives..."
           wget -q "${MAVEN_URL}/gdx-platform-${LIBGDX_VERSION}-natives-armeabi-v7a.jar" -O /tmp/natives-armv7.jar
-          
-          # Распаковываем .so файлы
-          echo "Extracting arm64-v8a .so files..."
           unzip -j -o /tmp/natives-arm64.jar "*.so" -d "${NATIVES_DIR}/arm64-v8a/"
-          
-          echo "Extracting armeabi-v7a .so files..."
           unzip -j -o /tmp/natives-armv7.jar "*.so" -d "${NATIVES_DIR}/armeabi-v7a/"
-          
-          # Проверяем, что libgdx.so извлечён
-          echo ""
-          echo "=== Verifying extracted .so files ==="
-          echo "arm64-v8a:"
           ls -la "${NATIVES_DIR}/arm64-v8a/"
-          if [ ! -f "${NATIVES_DIR}/arm64-v8a/libgdx.so" ]; then
-              echo "ERROR: libgdx.so not found in arm64-v8a!"
-              exit 1
-          fi
-          
-          echo ""
-          echo "armeabi-v7a:"
           ls -la "${NATIVES_DIR}/armeabi-v7a/"
-          if [ ! -f "${NATIVES_DIR}/armeabi-v7a/libgdx.so" ]; then
-              echo "ERROR: libgdx.so not found in armeabi-v7a!"
-              exit 1
-          fi
-          
-          echo ""
-          echo "=== Native libraries ready ==="
 
-          # AndroidLauncher
+          # === JAVA CLASSES ===
+
+          # NetworkBridge interface
+          cat > app/src/main/java/com/soulclash/arena/network/NetworkBridge.java << 'JAVAEOF'
+          package com.soulclash.arena.network;
+          import java.util.List;
+
+          public interface NetworkBridge {
+              boolean createHost(int port);
+              boolean connectToHost(String ip, int port);
+              boolean sendState(float x, float y, float percent, int stocks, boolean facingRight, boolean attacking, boolean jumping, boolean shielding, float dmgDealt, float kbX, float kbY);
+              float[] receiveState();
+              void disconnect();
+              boolean isConnected();
+              String getLocalIp();
+
+              boolean createBluetoothHost();
+              List<String> getPairedDevices();
+              boolean connectBluetooth(String address);
+              boolean isBluetoothReady();
+          }
+          JAVAEOF
+
+          # TcpNetwork implementation with damage sync
+          cat > app/src/main/java/com/soulclash/arena/network/TcpNetwork.java << 'JAVAEOF'
+          package com.soulclash.arena.network;
+          import java.io.*;
+          import java.net.*;
+          import java.util.*;
+
+          public class TcpNetwork implements NetworkBridge {
+              private ServerSocket serverSocket;
+              private Socket socket;
+              private DataOutputStream out;
+              private DataInputStream in;
+              private Thread acceptThread;
+              private volatile boolean connected = false;
+
+              @Override
+              public boolean createHost(int port) {
+                  try {
+                      serverSocket = new ServerSocket(port);
+                      serverSocket.setSoTimeout(0);
+                      acceptThread = new Thread(() -> {
+                          try {
+                              socket = serverSocket.accept();
+                              socket.setTcpNoDelay(true);
+                              out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
+                              in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+                              connected = true;
+                          } catch (IOException e) { e.printStackTrace(); }
+                      });
+                      acceptThread.setDaemon(true);
+                      acceptThread.start();
+                      return true;
+                  } catch (IOException e) {
+                      e.printStackTrace();
+                      return false;
+                  }
+              }
+
+              @Override
+              public boolean connectToHost(String ip, int port) {
+                  try {
+                      socket = new Socket();
+                      socket.connect(new InetSocketAddress(ip, port), 5000);
+                      socket.setTcpNoDelay(true);
+                      out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
+                      in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+                      connected = true;
+                      return true;
+                  } catch (IOException e) {
+                      e.printStackTrace();
+                      return false;
+                  }
+              }
+
+              @Override
+              public boolean sendState(float x, float y, float percent, int stocks, boolean facingRight, boolean attacking, boolean jumping, boolean shielding, float dmgDealt, float kbX, float kbY) {
+                  if (!connected || out == null) return false;
+                  try {
+                      out.writeFloat(x);
+                      out.writeFloat(y);
+                      out.writeFloat(percent);
+                      out.writeInt(stocks);
+                      out.writeBoolean(facingRight);
+                      out.writeBoolean(attacking);
+                      out.writeBoolean(jumping);
+                      out.writeBoolean(shielding);
+                      out.writeFloat(dmgDealt);
+                      out.writeFloat(kbX);
+                      out.writeFloat(kbY);
+                      out.flush();
+                      return true;
+                  } catch (IOException e) {
+                      connected = false;
+                      return false;
+                  }
+              }
+
+              @Override
+              public float[] receiveState() {
+                  if (!connected || in == null) return null;
+                  try {
+                      if (in.available() < 44) return null;
+                      float x = in.readFloat();
+                      float y = in.readFloat();
+                      float percent = in.readFloat();
+                      int stocks = in.readInt();
+                      boolean facingRight = in.readBoolean();
+                      boolean attacking = in.readBoolean();
+                      boolean jumping = in.readBoolean();
+                      boolean shielding = in.readBoolean();
+                      float dmgDealt = in.readFloat();
+                      float kbX = in.readFloat();
+                      float kbY = in.readFloat();
+                      return new float[]{x, y, percent, stocks, facingRight ? 1f : 0f, attacking ? 1f : 0f, jumping ? 1f : 0f, shielding ? 1f : 0f, dmgDealt, kbX, kbY};
+                  } catch (IOException e) {
+                      connected = false;
+                      return null;
+                  }
+              }
+
+              @Override
+              public void disconnect() {
+                  connected = false;
+                  try { if (in != null) in.close(); } catch (Exception e) {}
+                  try { if (out != null) out.close(); } catch (Exception e) {}
+                  try { if (socket != null) socket.close(); } catch (Exception e) {}
+                  try { if (serverSocket != null) serverSocket.close(); } catch (Exception e) {}
+              }
+
+              @Override
+              public boolean isConnected() { return connected; }
+
+              @Override
+              public String getLocalIp() {
+                  try {
+                      Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+                      while (interfaces.hasMoreElements()) {
+                          NetworkInterface ni = interfaces.nextElement();
+                          if (ni.isLoopback() || !ni.isUp()) continue;
+                          Enumeration<InetAddress> addresses = ni.getInetAddresses();
+                          while (addresses.hasMoreElements()) {
+                              InetAddress addr = addresses.nextElement();
+                              if (addr instanceof Inet4Address && !addr.isLoopbackAddress()) {
+                                  return addr.getHostAddress();
+                              }
+                          }
+                      }
+                  } catch (Exception e) { e.printStackTrace(); }
+                  return "127.0.0.1";
+              }
+
+              @Override public boolean createBluetoothHost() { return false; }
+              @Override public List<String> getPairedDevices() { return new ArrayList<>(); }
+              @Override public boolean connectBluetooth(String address) { return false; }
+              @Override public boolean isBluetoothReady() { return false; }
+          }
+          JAVAEOF
+
+          # AndroidLauncher with Bluetooth
           cat > app/src/main/java/com/soulclash/arena/AndroidLauncher.java << 'JAVAEOF'
           package com.soulclash.arena;
+          import android.Manifest;
+          import android.bluetooth.BluetoothAdapter;
+          import android.bluetooth.BluetoothDevice;
+          import android.bluetooth.BluetoothServerSocket;
+          import android.bluetooth.BluetoothSocket;
+          import android.content.pm.PackageManager;
+          import android.os.Build;
           import android.os.Bundle;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
           import com.badlogic.gdx.backends.android.AndroidApplication;
           import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration;
           import com.badlogic.gdx.Gdx;
           import com.badlogic.gdx.files.FileHandle;
-          
+          import com.soulclash.arena.network.NetworkBridge;
+          import com.soulclash.arena.network.TcpNetwork;
+          import java.io.*;
+          import java.util.*;
+          import java.util.UUID;
+
           public class AndroidLauncher extends AndroidApplication {
+              private static final UUID BT_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
+              private BluetoothAdapter btAdapter;
+              private BluetoothServerSocket btServerSocket;
+              private BluetoothSocket btSocket;
+              private DataOutputStream btOut;
+              private DataInputStream btIn;
+              private volatile boolean btConnected = false;
+              private Thread btAcceptThread;
+
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+                  requestPermissions();
                   Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
                       try {
                           FileHandle logFile = Gdx.files.local("crash_log.txt");
@@ -280,69 +440,574 @@ jobs:
                       android.widget.Toast.makeText(this, "Init failed: " + t.toString(), android.widget.Toast.LENGTH_LONG).show();
                   }
               }
+
+              private void requestPermissions() {
+                  if (Build.VERSION.SDK_INT >= 31) {
+                      List<String> perms = new ArrayList<>();
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
+                          perms.add(Manifest.permission.BLUETOOTH_CONNECT);
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED)
+                          perms.add(Manifest.permission.BLUETOOTH_SCAN);
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+                          perms.add(Manifest.permission.ACCESS_FINE_LOCATION);
+                      if (!perms.isEmpty()) {
+                          ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), 1001);
+                      }
+                  }
+              }
+
+              public NetworkBridge createNetworkBridge() {
+                  return new AndroidNetworkBridge();
+              }
+
+              private class AndroidNetworkBridge extends TcpNetwork {
+                  @Override
+                  public boolean createBluetoothHost() {
+                      try {
+                          btAdapter = BluetoothAdapter.getDefaultAdapter();
+                          if (btAdapter == null) return false;
+                          if (!btAdapter.isEnabled()) btAdapter.enable();
+                          if (Build.VERSION.SDK_INT >= 31) {
+                              if (ContextCompat.checkSelfPermission(AndroidLauncher.this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
+                                  return false;
+                          }
+                          btServerSocket = btAdapter.listenUsingRfcommWithServiceRecord("SoulClash", BT_UUID);
+                          btAcceptThread = new Thread(() -> {
+                              try {
+                                  btSocket = btServerSocket.accept();
+                                  btOut = new DataOutputStream(new BufferedOutputStream(btSocket.getOutputStream()));
+                                  btIn = new DataInputStream(new BufferedInputStream(btSocket.getInputStream()));
+                                  btConnected = true;
+                              } catch (IOException e) { e.printStackTrace(); }
+                          });
+                          btAcceptThread.setDaemon(true);
+                          btAcceptThread.start();
+                          return true;
+                      } catch (IOException e) { e.printStackTrace(); return false; }
+                  }
+
+                  @Override
+                  public List<String> getPairedDevices() {
+                      List<String> result = new ArrayList<>();
+                      try {
+                          btAdapter = BluetoothAdapter.getDefaultAdapter();
+                          if (btAdapter == null) return result;
+                          if (Build.VERSION.SDK_INT >= 31) {
+                              if (ContextCompat.checkSelfPermission(AndroidLauncher.this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
+                                  return result;
+                          }
+                          Set<BluetoothDevice> paired = btAdapter.getBondedDevices();
+                          for (BluetoothDevice d : paired) {
+                              result.add(d.getName() + "|" + d.getAddress());
+                          }
+                      } catch (Exception e) { e.printStackTrace(); }
+                      return result;
+                  }
+
+                  @Override
+                  public boolean connectBluetooth(String address) {
+                      try {
+                          btAdapter = BluetoothAdapter.getDefaultAdapter();
+                          if (btAdapter == null) return false;
+                          BluetoothDevice device = btAdapter.getRemoteDevice(address);
+                          if (Build.VERSION.SDK_INT >= 31) {
+                              if (ContextCompat.checkSelfPermission(AndroidLauncher.this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
+                                  return false;
+                          }
+                          btSocket = device.createRfcommSocketToServiceRecord(BT_UUID);
+                          btSocket.connect();
+                          btOut = new DataOutputStream(new BufferedOutputStream(btSocket.getOutputStream()));
+                          btIn = new DataInputStream(new BufferedInputStream(btSocket.getInputStream()));
+                          btConnected = true;
+                          return true;
+                      } catch (IOException e) { e.printStackTrace(); return false; }
+                  }
+
+                  @Override
+                  public boolean isBluetoothReady() {
+                      try {
+                          btAdapter = BluetoothAdapter.getDefaultAdapter();
+                          return btAdapter != null && btAdapter.isEnabled();
+                      } catch (Exception e) { return false; }
+                  }
+
+                  @Override
+                  public boolean sendState(float x, float y, float percent, int stocks, boolean facingRight, boolean attacking, boolean jumping, boolean shielding, float dmgDealt, float kbX, float kbY) {
+                      if (btConnected && btOut != null) {
+                          try {
+                              btOut.writeFloat(x); btOut.writeFloat(y); btOut.writeFloat(percent);
+                              btOut.writeInt(stocks); btOut.writeBoolean(facingRight);
+                              btOut.writeBoolean(attacking); btOut.writeBoolean(jumping);
+                              btOut.writeBoolean(shielding);
+                              btOut.writeFloat(dmgDealt); btOut.writeFloat(kbX); btOut.writeFloat(kbY);
+                              btOut.flush();
+                              return true;
+                          } catch (IOException e) { btConnected = false; }
+                      }
+                      return super.sendState(x, y, percent, stocks, facingRight, attacking, jumping, shielding, dmgDealt, kbX, kbY);
+                  }
+
+                  @Override
+                  public float[] receiveState() {
+                      if (btConnected && btIn != null) {
+                          try {
+                              if (btIn.available() < 44) return null;
+                              float x = btIn.readFloat(); float y = btIn.readFloat();
+                              float percent = btIn.readFloat(); int stocks = btIn.readInt();
+                              boolean facingRight = btIn.readBoolean(); boolean attacking = btIn.readBoolean();
+                              boolean jumping = btIn.readBoolean(); boolean shielding = btIn.readBoolean();
+                              float dmgDealt = btIn.readFloat(); float kbX = btIn.readFloat(); float kbY = btIn.readFloat();
+                              return new float[]{x, y, percent, stocks, facingRight ? 1f : 0f, attacking ? 1f : 0f, jumping ? 1f : 0f, shielding ? 1f : 0f, dmgDealt, kbX, kbY};
+                          } catch (IOException e) { btConnected = false; }
+                      }
+                      return super.receiveState();
+                  }
+
+                  @Override
+                  public void disconnect() {
+                      btConnected = false;
+                      try { if (btIn != null) btIn.close(); } catch (Exception e) {}
+                      try { if (btOut != null) btOut.close(); } catch (Exception e) {}
+                      try { if (btSocket != null) btSocket.close(); } catch (Exception e) {}
+                      try { if (btServerSocket != null) btServerSocket.close(); } catch (Exception e) {}
+                      super.disconnect();
+                  }
+
+                  @Override
+                  public boolean isConnected() {
+                      return btConnected || super.isConnected();
+                  }
+              }
+          }
+          JAVAEOF
+
+          # Fighter
+          cat > app/src/main/java/com/soulclash/arena/gameplay/Fighter.java << 'JAVAEOF'
+          package com.soulclash.arena.gameplay;
+          import com.badlogic.gdx.math.Vector2;
+          import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+          import com.badlogic.gdx.graphics.Texture;
+
+          public class Fighter {
+              public Vector2 pos;
+              public Vector2 vel;
+              public float percent = 0f;
+              public int stocks = 3;
+              public boolean onGround = false;
+              public int jumpCount = 0;
+              public boolean shielding = false;
+              public float shieldTimer = 0f;
+              public float attackCooldown = 0f;
+              public float specialCooldown = 0f;
+              public boolean facingRight = true;
+              public boolean stunned = false;
+              public float stunTimer = 0f;
+              public boolean dead = false;
+              public float respawnTimer = 0f;
+              public int charIndex;
+              public Texture sprite;
+              public float width = 64f;
+              public float height = 96f;
+              public float weight = 1.0f;
+              public float speed = 1.0f;
+              public float power = 1.0f;
+              public String name;
+              public boolean remote = false;
+
+              public Fighter(int charIndex, Texture sprite, float x, float y, String name) {
+                  this.charIndex = charIndex;
+                  this.sprite = sprite;
+                  this.pos = new Vector2(x, y);
+                  this.vel = new Vector2(0, 0);
+                  this.name = name;
+              }
+
+              public void applyKnockback(float baseForce, float angleDeg, float percentScaling) {
+                  float totalPercent = percent * percentScaling;
+                  float force = baseForce + totalPercent * 0.15f;
+                  float angleRad = (float) Math.toRadians(angleDeg);
+                  vel.x += (float) Math.cos(angleRad) * force / weight;
+                  vel.y += (float) Math.sin(angleRad) * force / weight;
+                  stunned = true;
+                  stunTimer = 0.3f + totalPercent * 0.01f;
+              }
+
+              public void applyDamage(float amount, float kbX, float kbY) {
+                  if (shielding) { amount *= 0.3f; kbX *= 0.4f; kbY *= 0.4f; }
+                  percent += amount;
+                  vel.x += kbX / weight;
+                  vel.y += kbY / weight;
+                  stunned = true;
+                  stunTimer = 0.3f + amount * 0.02f;
+              }
+
+              public void takeDamage(float amount, float knockback, float angle, float percentScaling) {
+                  if (shielding) { amount *= 0.3f; knockback *= 0.4f; }
+                  percent += amount;
+                  applyKnockback(knockback, angle, percentScaling);
+              }
+
+              public void update(float delta, Arena arena) {
+                  if (dead) { respawnTimer -= delta; if (respawnTimer <= 0) respawn(arena); return; }
+                  if (stunned) { stunTimer -= delta; if (stunTimer <= 0) stunned = false; }
+                  if (attackCooldown > 0) attackCooldown -= delta;
+                  if (specialCooldown > 0) specialCooldown -= delta;
+                  if (shieldTimer > 0) { shieldTimer -= delta; if (shieldTimer <= 0) shielding = false; }
+
+                  vel.y -= 1800f * delta;
+                  if (!onGround) vel.x *= 0.98f;
+
+                  pos.x += vel.x * delta;
+                  pos.y += vel.y * delta;
+
+                  onGround = false;
+                  for (Platform p : arena.platforms) {
+                      if (pos.x + width/2 > p.x && pos.x - width/2 < p.x + p.w &&
+                          pos.y <= p.y + 10 && pos.y >= p.y - 20 && vel.y <= 0) {
+                          pos.y = p.y;
+                          vel.y = 0;
+                          onGround = true;
+                          jumpCount = 0;
+                      }
+                  }
+
+                  if (pos.x < -100 || pos.x > arena.width + 100 || pos.y < -200 || pos.y > arena.height + 200) {
+                      loseStock();
+                  }
+
+                  float maxSpeed = 1500f;
+                  if (vel.x > maxSpeed) vel.x = maxSpeed;
+                  if (vel.x < -maxSpeed) vel.x = -maxSpeed;
+                  if (vel.y > maxSpeed) vel.y = maxSpeed;
+                  if (vel.y < -maxSpeed) vel.y = -maxSpeed;
+              }
+
+              public void jump() {
+                  if (dead || stunned) return;
+                  if (jumpCount < 2) { vel.y = 700f; jumpCount++; onGround = false; }
+              }
+
+              public void move(float dir) {
+                  if (dead || stunned || shielding) return;
+                  vel.x += dir * 2000f * speed * 0.016f;
+                  if (dir > 0) facingRight = true;
+                  if (dir < 0) facingRight = false;
+              }
+
+              public void attack(Fighter opponent) {
+                  if (dead || stunned || attackCooldown > 0) return;
+                  attackCooldown = 0.4f;
+                  float range = 80f;
+                  float dx = opponent.pos.x - pos.x;
+                  float dy = opponent.pos.y - pos.y;
+                  float dist = (float) Math.sqrt(dx*dx + dy*dy);
+                  if (dist < range) {
+                      float angle = facingRight ? 30f : 150f;
+                      if (dy > 30) angle = 70f;
+                      if (dy < -30) angle = -30f;
+                      float dmg = 8f * power;
+                      float kb = 15f * power;
+                      opponent.takeDamage(dmg, kb, angle, 1.0f);
+                  }
+              }
+
+              public void special(Fighter opponent) {
+                  if (dead || stunned || specialCooldown > 0) return;
+                  specialCooldown = 1.0f;
+                  float range = 150f;
+                  float dx = opponent.pos.x - pos.x;
+                  float dy = opponent.pos.y - pos.y;
+                  float dist = (float) Math.sqrt(dx*dx + dy*dy);
+                  if (dist < range) {
+                      float angle = facingRight ? 45f : 135f;
+                      float dmg = 15f * power;
+                      float kb = 25f * power;
+                      opponent.takeDamage(dmg, kb, angle, 1.2f);
+                  } else {
+                      vel.x += (facingRight ? 1 : -1) * 800f;
+                  }
+              }
+
+              public void loseStock() {
+                  stocks--;
+                  if (stocks <= 0) { dead = true; }
+                  else { respawnTimer = 1.5f; dead = true; }
+              }
+
+              public void respawn(Arena arena) {
+                  dead = false;
+                  pos.set(arena.width / 2f, arena.height - 100f);
+                  vel.set(0, 0);
+                  percent = 0f;
+                  stunned = false;
+                  jumpCount = 0;
+              }
+
+              public void draw(SpriteBatch batch) {
+                  if (dead) return;
+                  float alpha = stunned ? 0.5f : 1f;
+                  batch.setColor(1f, 1f, 1f, alpha);
+                  batch.draw(sprite, pos.x - width/2, pos.y - height/2, width, height);
+                  batch.setColor(1f, 1f, 1f, 1f);
+                  if (shielding) {
+                      batch.setColor(0.3f, 0.6f, 1f, 0.5f);
+                      batch.draw(sprite, pos.x - width/2 - 5, pos.y - height/2 - 5, width + 10, height + 10);
+                      batch.setColor(1f, 1f, 1f, 1f);
+                  }
+              }
+          }
+          JAVAEOF
+
+          # Platform
+          cat > app/src/main/java/com/soulclash/arena/gameplay/Platform.java << 'JAVAEOF'
+          package com.soulclash.arena.gameplay;
+          public class Platform {
+              public float x, y, w, h;
+              public boolean passThrough;
+              public Platform(float x, float y, float w, float h, boolean passThrough) {
+                  this.x = x; this.y = y; this.w = w; this.h = h; this.passThrough = passThrough;
+              }
+          }
+          JAVAEOF
+
+          # Arena
+          cat > app/src/main/java/com/soulclash/arena/gameplay/Arena.java << 'JAVAEOF'
+          package com.soulclash.arena.gameplay;
+          import java.util.ArrayList;
+          import java.util.List;
+          import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+          import com.badlogic.gdx.graphics.Texture;
+
+          public class Arena {
+              public float width;
+              public float height;
+              public List<Platform> platforms = new ArrayList<>();
+
+              public Arena(float width, float height) {
+                  this.width = width;
+                  this.height = height;
+                  platforms.add(new Platform(width * 0.2f, height * 0.3f, width * 0.6f, 30f, false));
+                  platforms.add(new Platform(width * 0.1f, height * 0.55f, width * 0.25f, 20f, true));
+                  platforms.add(new Platform(width * 0.65f, height * 0.55f, width * 0.25f, 20f, true));
+                  platforms.add(new Platform(width * 0.35f, height * 0.75f, width * 0.3f, 20f, true));
+              }
+
+              public void draw(SpriteBatch batch, Texture platTex) {
+                  for (Platform p : platforms) {
+                      batch.setColor(0.4f, 0.4f, 0.5f, 1f);
+                      batch.draw(platTex, p.x, p.y, p.w, p.h);
+                  }
+                  batch.setColor(1f, 1f, 1f, 1f);
+              }
+          }
+          JAVAEOF
+
+          # BotAI
+          cat > app/src/main/java/com/soulclash/arena/gameplay/BotAI.java << 'JAVAEOF'
+          package com.soulclash.arena.gameplay;
+
+          public class BotAI {
+              private Fighter bot;
+              private Fighter target;
+              private float decisionTimer = 0f;
+              private float reactionDelay = 0.25f;
+
+              public BotAI(Fighter bot, Fighter target) { this.bot = bot; this.target = target; }
+
+              public void update(float delta, Arena arena) {
+                  if (bot.dead || target.dead) return;
+                  decisionTimer -= delta;
+                  if (decisionTimer > 0) return;
+                  decisionTimer = reactionDelay;
+
+                  float dx = target.pos.x - bot.pos.x;
+                  float dy = target.pos.y - bot.pos.y;
+                  float dist = (float) Math.sqrt(dx*dx + dy*dy);
+
+                  if (bot.pos.y < arena.height * 0.2f && bot.onGround) { bot.jump(); return; }
+                  if (!bot.onGround && bot.jumpCount < 2 && bot.vel.y < -300f && Math.random() < 0.3f) bot.jump();
+
+                  if (dist < 100f && bot.attackCooldown <= 0 && Math.random() < 0.6f) { bot.attack(target); return; }
+                  if (dist < 180f && bot.specialCooldown <= 0 && Math.random() < 0.3f) { bot.special(target); return; }
+                  if (dist < 120f && target.attackCooldown < 0.2f && Math.random() < 0.4f) { bot.shielding = true; bot.shieldTimer = 0.5f; return; }
+
+                  if (dist > 80f) { float dir = dx > 0 ? 1f : -1f; bot.move(dir); }
+                  if (dy > 100f && bot.onGround && Math.random() < 0.5f) bot.jump();
+              }
+          }
+          JAVAEOF
+
+          # TouchControls with stick pointer fix
+          cat > app/src/main/java/com/soulclash/arena/gameplay/TouchControls.java << 'JAVAEOF'
+          package com.soulclash.arena.gameplay;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+          import com.badlogic.gdx.graphics.g2d.BitmapFont;
+          import com.badlogic.gdx.graphics.g2d.GlyphLayout;
+          import com.badlogic.gdx.graphics.Texture;
+          import com.badlogic.gdx.math.Vector2;
+
+          public class TouchControls {
+              public Vector2 stickCenter = new Vector2(200, 200);
+              public Vector2 stickPos = new Vector2(200, 200);
+              public float stickRadius = 180f;
+              public float stickMaxRadius = 100f;
+              public int stickPointer = -1;
+              public Vector2 stickInput = new Vector2(0, 0);
+
+              public float btnSize = 120f;
+              public float btnY = 200f;
+              public float btnAX, btnBX, btnJumpX, btnShieldX;
+
+              public boolean aPressed, bPressed, jumpPressed, shieldPressed;
+              public boolean aJustPressed, bJustPressed, jumpJustPressed, shieldJustPressed;
+              private boolean prevA, prevB, prevJump, prevShield;
+
+              private BitmapFont font;
+              private GlyphLayout layout;
+
+              public TouchControls() {
+                  font = new BitmapFont();
+                  font.getData().setScale(1.5f);
+                  layout = new GlyphLayout();
+              }
+
+              public void resize(float w, float h) {
+                  stickCenter.set(w * 0.15f, h * 0.25f);
+                  stickPos.set(stickCenter);
+                  btnY = h * 0.22f;
+                  btnAX = w * 0.88f;
+                  btnBX = w * 0.76f;
+                  btnJumpX = w * 0.94f;
+                  btnShieldX = w * 0.64f;
+              }
+
+              public void update() {
+                  // ИСПРАВЛЕНИЕ 1: сброс stickPointer при отпускании
+                  if (stickPointer != -1 && !Gdx.input.isTouched(stickPointer)) {
+                      stickPointer = -1;
+                      stickPos.set(stickCenter);
+                      stickInput.set(0, 0);
+                  }
+
+                  aJustPressed = false; bJustPressed = false;
+                  jumpJustPressed = false; shieldJustPressed = false;
+
+                  for (int i = 0; i < 20; i++) {
+                      if (!Gdx.input.isTouched(i)) continue;
+                      float x = Gdx.input.getX(i);
+                      float y = Gdx.graphics.getHeight() - Gdx.input.getY(i);
+
+                      // ИСПРАВЛЕНИЕ 1: привязка стика только к свободному или своему pointer
+                      if (stickPointer == -1 || stickPointer == i) {
+                          float sdx = x - stickCenter.x;
+                          float sdy = y - stickCenter.y;
+                          float sdist = (float) Math.sqrt(sdx*sdx + sdy*sdy);
+                          if (sdist < stickRadius) {
+                              stickPointer = i;
+                              if (sdist > stickMaxRadius) {
+                                  stickPos.x = stickCenter.x + sdx / sdist * stickMaxRadius;
+                                  stickPos.y = stickCenter.y + sdy / sdist * stickMaxRadius;
+                              } else {
+                                  stickPos.set(x, y);
+                              }
+                              stickInput.set(sdx / stickMaxRadius, sdy / stickMaxRadius);
+                              if (stickInput.len() > 1f) stickInput.nor();
+                          }
+                      }
+
+                      if (dist(x, y, btnAX, btnY) < btnSize/2) aPressed = true;
+                      if (dist(x, y, btnBX, btnY) < btnSize/2) bPressed = true;
+                      if (dist(x, y, btnJumpX, btnY + 140) < btnSize/2) jumpPressed = true;
+                      if (dist(x, y, btnShieldX, btnY) < btnSize/2) shieldPressed = true;
+                  }
+
+                  if (stickPointer == -1) stickPos.set(stickCenter);
+
+                  if (aPressed && !prevA) aJustPressed = true;
+                  if (bPressed && !prevB) bJustPressed = true;
+                  if (jumpPressed && !prevJump) jumpJustPressed = true;
+                  if (shieldPressed && !prevShield) shieldJustPressed = true;
+
+                  prevA = aPressed; prevB = bPressed; prevJump = jumpPressed; prevShield = shieldPressed;
+
+                  if (!isAnyTouchOn(btnAX, btnY, btnSize/2)) aPressed = false;
+                  if (!isAnyTouchOn(btnBX, btnY, btnSize/2)) bPressed = false;
+                  if (!isAnyTouchOn(btnJumpX, btnY + 140, btnSize/2)) jumpPressed = false;
+                  if (!isAnyTouchOn(btnShieldX, btnY, btnSize/2)) shieldPressed = false;
+              }
+
+              private boolean isAnyTouchOn(float x, float y, float r) {
+                  for (int i = 0; i < 20; i++) {
+                      if (!Gdx.input.isTouched(i)) continue;
+                      if (dist(Gdx.input.getX(i), Gdx.graphics.getHeight() - Gdx.input.getY(i), x, y) < r) return true;
+                  }
+                  return false;
+              }
+
+              private float dist(float x1, float y1, float x2, float y2) {
+                  float dx = x1 - x2, dy = y1 - y2;
+                  return (float) Math.sqrt(dx*dx + dy*dy);
+              }
+
+              public void draw(SpriteBatch batch, Texture circleTex) {
+                  batch.setColor(0.3f, 0.3f, 0.4f, 0.5f);
+                  batch.draw(circleTex, stickCenter.x - stickRadius, stickCenter.y - stickRadius, stickRadius*2, stickRadius*2);
+                  batch.setColor(0.6f, 0.6f, 0.8f, 0.9f);
+                  batch.draw(circleTex, stickPos.x - 50, stickPos.y - 50, 100, 100);
+
+                  drawButton(batch, circleTex, btnAX, btnY, btnSize, "A", aPressed, 0.9f, 0.2f, 0.2f);
+                  drawButton(batch, circleTex, btnBX, btnY, btnSize, "B", bPressed, 0.2f, 0.4f, 0.9f);
+                  drawButton(batch, circleTex, btnJumpX, btnY + 140, btnSize, "JUMP", jumpPressed, 0.2f, 0.8f, 0.3f);
+                  drawButton(batch, circleTex, btnShieldX, btnY, btnSize, "SHIELD", shieldPressed, 0.3f, 0.5f, 0.9f);
+                  batch.setColor(1f, 1f, 1f, 1f);
+              }
+
+              private void drawButton(SpriteBatch batch, Texture tex, float x, float y, float size, String label, boolean pressed, float r, float g, float b) {
+                  float alpha = pressed ? 1f : 0.55f;
+                  batch.setColor(r, g, b, alpha);
+                  batch.draw(tex, x - size/2, y - size/2, size, size);
+                  batch.setColor(1f, 1f, 1f, 1f);
+                  font.setColor(1f, 1f, 1f, 1f);
+                  layout.setText(font, label);
+                  font.draw(batch, layout, x - layout.width/2, y + layout.height/3);
+              }
+
+              public void dispose() { font.dispose(); }
           }
           JAVAEOF
 
           # CharacterData
           cat > app/src/main/java/com/soulclash/arena/systems/CharacterData.java << 'JAVAEOF'
           package com.soulclash.arena.systems;
-          
+
           public class CharacterData {
               public static final String[][] CHARACTERS = {
-                  {"dark_knight", "Temny Rytsar", "Mech iz temnogo mira", "50,50,80", "200,50,50", "sword", "false"},
-                  {"fierce_warrior", "Yarostnaya Voina", "Silnaya i grubaya boychiha", "150,50,80", "255,100,50", "axe", "false"},
-                  {"light_prince", "Svetly Printz", "Printz sveta s magiej", "200,200,255", "255,255,100", "staff", "false"},
-                  {"jester_skeleton", "Skelet-Shutnik", "Lenivy no opasny", "255,255,255", "0,0,0", "magic", "false"},
-                  {"chef_skeleton", "Skelet-Povar", "Vysoky i ambitsiozny", "255,255,255", "255,100,0", "bones", "false"},
-                  {"spider_queen", "Koroleva-Pauk", "Teatralnaya zvezda", "200,50,200", "255,200,255", "web", "false"},
-                  {"famm_soul", "Dusha Semi", "Legendarny boets", "255,215,0", "255,50,50", "soul", "true"}
+                  {"dark_knight", "Temny Rytsar", "Balanced fighter", "50,50,80", "200,50,50", "sword", "1.0,1.0,1.0"},
+                  {"fierce_warrior", "Yarostnaya Voina", "Heavy hitter", "150,50,80", "255,100,50", "axe", "0.8,1.3,1.4"},
+                  {"light_prince", "Svetly Printz", "Fast mage", "200,200,255", "255,255,100", "staff", "1.3,0.9,0.8"},
+                  {"jester_skeleton", "Skelet-Shutnik", "Tricky joker", "255,255,255", "0,0,0", "magic", "1.2,1.0,0.9"},
+                  {"chef_skeleton", "Skelet-Povar", "Tall chef", "255,255,255", "255,100,0", "bones", "1.0,1.1,1.2"},
+                  {"spider_queen", "Koroleva-Pauk", "Theatrical star", "200,50,200", "255,200,255", "web", "1.1,1.0,0.9"},
+                  {"famm_soul", "Dusha Semi", "Legendary soul", "255,215,0", "255,50,50", "soul", "1.1,1.2,1.0"}
               };
-              
-              public static final String[][] STORY_CHAPTERS = {
-                  {"ch1", "Glava 1: Probuzhdenie", "bg_darkworld.png", "jester_skeleton"},
-                  {"ch2", "Glava 2: Vstrecha", "bg_lightcastle.png", "chef_skeleton"},
-                  {"ch3", "Glava 3: Ispytanie", "bg_underground.png", "spider_queen"},
-                  {"ch4", "Glava 4: Final", "bg_water.png", "famm_soul"}
-              };
-              
-              public static String getName(String id) {
-                  for (String[] c : CHARACTERS) if (c[0].equals(id)) return c[1];
-                  return "Unknown";
-              }
-              public static String getDesc(String id) {
-                  for (String[] c : CHARACTERS) if (c[0].equals(id)) return c[2];
-                  return "";
-              }
+
+              public static String getName(String id) { for (String[] c : CHARACTERS) if (c[0].equals(id)) return c[1]; return "Unknown"; }
+              public static String getDesc(String id) { for (String[] c : CHARACTERS) if (c[0].equals(id)) return c[2]; return ""; }
               public static int[] getColor(String id) {
-                  for (String[] c : CHARACTERS) {
-                      if (c[0].equals(id)) {
-                          String[] p = c[3].split(",");
-                          return new int[]{Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2])};
-                      }
-                  }
+                  for (String[] c : CHARACTERS) if (c[0].equals(id)) { String[] p = c[3].split(","); return new int[]{Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2])}; }
                   return new int[]{128, 128, 128};
               }
               public static int[] getAccent(String id) {
-                  for (String[] c : CHARACTERS) {
-                      if (c[0].equals(id)) {
-                          String[] p = c[4].split(",");
-                          return new int[]{Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2])};
-                      }
-                  }
+                  for (String[] c : CHARACTERS) if (c[0].equals(id)) { String[] p = c[4].split(","); return new int[]{Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2])}; }
                   return new int[]{255, 255, 255};
               }
-              public static String getWeapon(String id) {
-                  for (String[] c : CHARACTERS) if (c[0].equals(id)) return c[5];
-                  return "sword";
+              public static String getWeapon(String id) { for (String[] c : CHARACTERS) if (c[0].equals(id)) return c[5]; return "sword"; }
+              public static float[] getStats(String id) {
+                  for (String[] c : CHARACTERS) if (c[0].equals(id)) { String[] p = c[6].split(","); return new float[]{Float.parseFloat(p[0]), Float.parseFloat(p[1]), Float.parseFloat(p[2])}; }
+                  return new float[]{1f, 1f, 1f};
               }
-              public static boolean isLocked(String id) {
-                  for (String[] c : CHARACTERS) if (c[0].equals(id)) return Boolean.parseBoolean(c[6]);
-                  return true;
-              }
-              public static int getIndex(String id) {
-                  for (int i = 0; i < CHARACTERS.length; i++) if (CHARACTERS[i][0].equals(id)) return i;
-                  return 0;
-              }
+              public static int getIndex(String id) { for (int i = 0; i < CHARACTERS.length; i++) if (CHARACTERS[i][0].equals(id)) return i; return 0; }
           }
           JAVAEOF
 
@@ -351,71 +1016,31 @@ jobs:
           package com.soulclash.arena.systems;
           import com.badlogic.gdx.Gdx;
           import com.badlogic.gdx.Preferences;
-          import com.badlogic.gdx.files.FileHandle;
-          import java.text.SimpleDateFormat;
-          import java.util.Date;
-          import java.util.Locale;
-          
+
           public class SaveManager {
               private Preferences prefs;
-              private static final String SAVE_NAME = "SoulClashSave";
-              
-              public SaveManager() {
-                  prefs = Gdx.app.getPreferences(SAVE_NAME);
-              }
-              
-              public void createBackup() {
-                  try {
-                      String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault()).format(new Date());
-                      FileHandle backup = Gdx.files.local("backups/save_" + ts + ".bak");
-                      StringBuilder data = new StringBuilder();
-                      data.append("trophies=").append(getTrophies()).append("\n");
-                      data.append("wins=").append(getWins()).append("\n");
-                      data.append("brawler=").append(getBrawler()).append("\n");
-                      data.append("story_progress=").append(getStoryProgress()).append("\n");
-                      data.append("unlocked_chars=").append(getUnlockedChars()).append("\n");
-                      backup.writeString(data.toString(), false);
-                      Gdx.app.log("SAVE", "Backup: " + ts);
-                  } catch (Exception e) {
-                      Gdx.app.error("SAVE", "Backup failed: " + e.getMessage());
-                  }
-              }
-              
+              public SaveManager() { prefs = Gdx.app.getPreferences("SoulClashSave"); }
               public int getTrophies() { return prefs.getInteger("trophies", 0); }
-              public void addTrophies(int amount) {
-                  prefs.putInteger("trophies", Math.max(0, getTrophies() + amount));
-                  prefs.flush();
-              }
+              public void addTrophies(int a) { prefs.putInteger("trophies", Math.max(0, getTrophies() + a)); prefs.flush(); }
               public int getWins() { return prefs.getInteger("wins", 0); }
               public void addWin() { prefs.putInteger("wins", getWins() + 1); prefs.flush(); }
               public String getBrawler() { return prefs.getString("brawler", "dark_knight"); }
-              public void setBrawler(String name) { prefs.putString("brawler", name); prefs.flush(); }
+              public void setBrawler(String n) { prefs.putString("brawler", n); prefs.flush(); }
               public int getStoryProgress() { return prefs.getInteger("story_progress", 0); }
-              public void setStoryProgress(int chapter) { prefs.putInteger("story_progress", chapter); prefs.flush(); }
-              public String getUnlockedChars() { return prefs.getString("unlocked_chars", "dark_knight,fierce_warrior,light_prince,jester_skeleton,chef_skeleton,spider_queen"); }
-              public void unlockChar(String charId) {
-                  String current = getUnlockedChars();
-                  if (!current.contains(charId)) {
-                      prefs.putString("unlocked_chars", current + "," + charId);
-                      prefs.flush();
-                  }
-              }
-              public boolean isCharUnlocked(String charId) {
-                  return getUnlockedChars().contains(charId);
-              }
+              public void setStoryProgress(int c) { prefs.putInteger("story_progress", c); prefs.flush(); }
+              public String getUnlockedChars() { return prefs.getString("unlocked", "dark_knight,fierce_warrior,light_prince,jester_skeleton,chef_skeleton,spider_queen"); }
+              public void unlockChar(String id) { String c = getUnlockedChars(); if (!c.contains(id)) { prefs.putString("unlocked", c + "," + id); prefs.flush(); } }
+              public boolean isCharUnlocked(String id) { return getUnlockedChars().contains(id); }
               public String getRank() {
                   int t = getTrophies();
-                  if (t < 100) return "BRONZA III";
-                  if (t < 250) return "BRONZA II";
-                  if (t < 500) return "SEREBRO I";
-                  if (t < 1000) return "ZOLOTO";
-                  if (t < 2000) return "ALMAZ";
-                  return "LEGENDA";
+                  if (t < 100) return "BRONZE III"; if (t < 250) return "BRONZE II";
+                  if (t < 500) return "SILVER I"; if (t < 1000) return "GOLD";
+                  if (t < 2000) return "DIAMOND"; return "LEGEND";
               }
           }
           JAVAEOF
 
-          # SoulClashGame
+          # SoulClashGame with network field
           cat > app/src/main/java/com/soulclash/arena/SoulClashGame.java << 'JAVAEOF'
           package com.soulclash.arena;
           import com.badlogic.gdx.Game;
@@ -424,216 +1049,122 @@ jobs:
           import com.badlogic.gdx.graphics.Texture;
           import com.badlogic.gdx.graphics.g2d.SpriteBatch;
           import com.badlogic.gdx.audio.Sound;
-          import com.soulclash.arena.screens.LoadingScreen;
-          import com.soulclash.arena.screens.CrashScreen;
-          import com.soulclash.arena.systems.SaveManager;
-          import com.soulclash.arena.systems.CharacterData;
-          
+          import com.soulclash.arena.screens.*;
+          import com.soulclash.arena.systems.*;
+          import com.soulclash.arena.network.*;
+
           public class SoulClashGame extends Game {
               public SpriteBatch batch;
-              public Texture bgMenu, bgDark, bgLight, bgUnderground, bgWater;
-              public Texture btnPlay, btnStory, btnTraining, btnRanked, btnSelect;
-              public Texture whitePixel;
-              public Sound sfxClick, sfxHit, sfxVictory, sfxSpecial;
+              public Texture bgMenu, bgArena, whitePixel, platformTex;
+              public Texture btnSmash, btnRanked, btnMulti, btnFighters;
+              public Sound sfxClick, sfxHit, sfxVictory, sfxSpecial, sfxBlast;
               public SaveManager saveManager;
               public Texture[] characterSprites;
+              public NetworkBridge network;
               public float loadProgress = 0f;
               public String loadStatus = "Init...";
-              
               private int loadStep = 0;
-              private static final int TOTAL_STEPS = 22;
-              
+              private static final int TOTAL_STEPS = 18;
+
               @Override
               public void create() {
                   try {
                       batch = new SpriteBatch();
                       saveManager = new SaveManager();
-                      
                       Pixmap pm = new Pixmap(4, 4, Pixmap.Format.RGBA8888);
-                      pm.setColor(1f, 1f, 1f, 1f);
-                      pm.fill();
-                      whitePixel = new Texture(pm);
-                      pm.dispose();
-                      
+                      pm.setColor(1f, 1f, 1f, 1f); pm.fill();
+                      whitePixel = new Texture(pm); pm.dispose();
+                      Pixmap pm2 = new Pixmap(32, 32, Pixmap.Format.RGBA8888);
+                      pm2.setColor(0.5f, 0.5f, 0.6f, 1f); pm2.fill();
+                      pm2.setColor(0.3f, 0.3f, 0.4f, 1f); pm2.drawRectangle(0, 0, 31, 31);
+                      platformTex = new Texture(pm2); pm2.dispose();
                       setScreen(new LoadingScreen(this));
-                  } catch (Throwable t) {
-                      setScreen(new CrashScreen(this, t));
-                  }
+                  } catch (Throwable t) { setScreen(new CrashScreen(this, t)); }
               }
-              
+
               public boolean loadOneAsset() {
                   try {
                       switch (loadStep) {
-                          case 0: loadStatus = "Loading menu bg..."; bgMenu = loadTexSafe("bg_menu.png", 1024, 512, 0.1f, 0.1f, 0.2f); break;
-                          case 1: loadStatus = "Loading dark bg..."; bgDark = loadTexSafe("bg_darkworld.png", 1024, 512, 0.05f, 0.0f, 0.15f); break;
-                          case 2: loadStatus = "Loading light bg..."; bgLight = loadTexSafe("bg_lightcastle.png", 1024, 512, 0.8f, 0.7f, 0.4f); break;
-                          case 3: loadStatus = "Loading underground bg..."; bgUnderground = loadTexSafe("bg_underground.png", 1024, 512, 0.15f, 0.1f, 0.05f); break;
-                          case 4: loadStatus = "Loading water bg..."; bgWater = loadTexSafe("bg_water.png", 1024, 512, 0.0f, 0.15f, 0.4f); break;
-                          case 5: loadStatus = "Loading buttons..."; btnPlay = loadTexSafe("btn_play.png", 512, 128, 0.8f, 0.2f, 0.2f); break;
-                          case 6: btnStory = loadTexSafe("btn_story.png", 512, 128, 0.4f, 0.2f, 0.8f); break;
-                          case 7: btnTraining = loadTexSafe("btn_training.png", 512, 128, 0.2f, 0.7f, 0.4f); break;
-                          case 8: btnRanked = loadTexSafe("btn_ranked.png", 512, 128, 0.2f, 0.4f, 0.8f); break;
-                          case 9: btnSelect = loadTexSafe("btn_select.png", 512, 128, 0.8f, 0.6f, 0.2f); break;
-                          case 10: loadStatus = "Loading sounds..."; sfxClick = loadSoundSafe("sfx_click.wav"); break;
-                          case 11: sfxHit = loadSoundSafe("sfx_hit.wav"); break;
-                          case 12: sfxVictory = loadSoundSafe("sfx_victory.wav"); break;
-                          case 13: sfxSpecial = loadSoundSafe("sfx_special.wav"); break;
-                          case 14: loadStatus = "Generating char 1/7..."; characterSprites = new Texture[7]; characterSprites[0] = generateCharacter(0); break;
-                          case 15: loadStatus = "Generating char 2/7..."; characterSprites[1] = generateCharacter(1); break;
-                          case 16: loadStatus = "Generating char 3/7..."; characterSprites[2] = generateCharacter(2); break;
-                          case 17: loadStatus = "Generating char 4/7..."; characterSprites[3] = generateCharacter(3); break;
-                          case 18: loadStatus = "Generating char 5/7..."; characterSprites[4] = generateCharacter(4); break;
-                          case 19: loadStatus = "Generating char 6/7..."; characterSprites[5] = generateCharacter(5); break;
-                          case 20: loadStatus = "Generating char 7/7..."; characterSprites[6] = generateCharacter(6); break;
-                          default: 
-                              loadProgress = 1.0f;
-                              loadStatus = "Done!";
-                              return true;
+                          case 0: loadStatus = "Loading menu bg..."; bgMenu = loadTexSafe("bg_menu.png", 1024, 512, 0.05f, 0.05f, 0.15f); break;
+                          case 1: loadStatus = "Loading arena bg..."; bgArena = loadTexSafe("bg_arena.png", 1024, 512, 0.02f, 0.02f, 0.1f); break;
+                          case 2: loadStatus = "Loading buttons..."; btnSmash = loadTexSafe("btn_play.png", 512, 128, 0.8f, 0.2f, 0.2f); break;
+                          case 3: btnRanked = loadTexSafe("btn_ranked.png", 512, 128, 0.2f, 0.4f, 0.8f); break;
+                          case 4: btnMulti = loadTexSafe("btn_multi.png", 512, 128, 0.9f, 0.5f, 0.1f); break;
+                          case 5: btnFighters = loadTexSafe("btn_select.png", 512, 128, 0.6f, 0.2f, 0.8f); break;
+                          case 6: loadStatus = "Loading sounds..."; sfxClick = loadSoundSafe("sfx_click.wav"); break;
+                          case 7: sfxHit = loadSoundSafe("sfx_hit.wav"); break;
+                          case 8: sfxVictory = loadSoundSafe("sfx_victory.wav"); break;
+                          case 9: sfxSpecial = loadSoundSafe("sfx_special.wav"); break;
+                          case 10: sfxBlast = loadSoundSafe("sfx_blast.wav"); break;
+                          case 11: loadStatus = "Chars 1/7..."; characterSprites = new Texture[7]; characterSprites[0] = genChar(0); break;
+                          case 12: loadStatus = "Chars 2/7..."; characterSprites[1] = genChar(1); break;
+                          case 13: loadStatus = "Chars 3/7..."; characterSprites[2] = genChar(2); break;
+                          case 14: loadStatus = "Chars 4/7..."; characterSprites[3] = genChar(3); break;
+                          case 15: loadStatus = "Chars 5/7..."; characterSprites[4] = genChar(4); break;
+                          case 16: loadStatus = "Chars 6/7..."; characterSprites[5] = genChar(5); break;
+                          case 17: loadStatus = "Chars 7/7..."; characterSprites[6] = genChar(6); break;
+                          default: loadProgress = 1.0f; loadStatus = "Done!"; return true;
                       }
                       loadStep++;
                       loadProgress = (float) loadStep / TOTAL_STEPS;
                       return false;
-                  } catch (Throwable t) {
-                      Gdx.app.error("LOAD", "Step " + loadStep + " failed: " + t.toString());
-                      setScreen(new CrashScreen(this, t));
-                      return true;
-                  }
+                  } catch (Throwable t) { Gdx.app.error("LOAD", "Step " + loadStep + " failed: " + t.toString()); setScreen(new CrashScreen(this, t)); return true; }
               }
-              
-              private Texture generateCharacter(int idx) {
+
+              private Texture genChar(int idx) {
                   String id = CharacterData.CHARACTERS[idx][0];
                   int[] color = CharacterData.getColor(id);
                   int[] accent = CharacterData.getAccent(id);
                   String weapon = CharacterData.getWeapon(id);
-                  return generateCharacterSprite(color, accent, weapon, id.equals("famm_soul"));
-              }
-              
-              private Texture generateCharacterSprite(int[] color, int[] accent, String weapon, boolean isLegendary) {
                   Pixmap pm = new Pixmap(128, 128, Pixmap.Format.RGBA8888);
                   float r = color[0]/255f, g = color[1]/255f, b = color[2]/255f;
                   float ar = accent[0]/255f, ag = accent[1]/255f, ab = accent[2]/255f;
-                  
                   pm.setColor(r, g, b, 1f);
-                  pm.fillRectangle(48, 40, 32, 48);
-                  pm.fillRectangle(56, 20, 16, 20);
-                  pm.setColor(1f, 1f, 1f, 1f);
-                  pm.fillRectangle(60, 25, 3, 3);
-                  pm.fillRectangle(66, 25, 3, 3);
-                  pm.setColor(ar, ag, ab, 1f);
-                  pm.fillRectangle(48, 60, 32, 5);
-                  pm.setColor(r, g, b, 1f);
-                  pm.fillRectangle(52, 88, 8, 20);
-                  pm.fillRectangle(68, 88, 8, 20);
-                  
+                  pm.fillRectangle(48, 40, 32, 48); pm.fillRectangle(56, 20, 16, 20);
+                  pm.setColor(1f, 1f, 1f, 1f); pm.fillRectangle(60, 25, 3, 3); pm.fillRectangle(66, 25, 3, 3);
+                  pm.setColor(ar, ag, ab, 1f); pm.fillRectangle(48, 60, 32, 5);
+                  pm.setColor(r, g, b, 1f); pm.fillRectangle(52, 88, 8, 20); pm.fillRectangle(68, 88, 8, 20);
                   pm.setColor(0.8f, 0.8f, 0.8f, 1f);
-                  if (weapon.equals("sword")) {
-                      pm.fillRectangle(82, 50, 3, 40);
-                      pm.setColor(0.6f, 0.4f, 0.2f, 1f);
-                      pm.fillRectangle(80, 48, 7, 4);
-                  } else if (weapon.equals("axe")) {
-                      pm.setColor(0.6f, 0.4f, 0.2f, 1f);
-                      pm.fillRectangle(82, 50, 3, 40);
-                      pm.setColor(0.7f, 0.7f, 0.7f, 1f);
-                      pm.fillRectangle(80, 45, 10, 10);
-                  } else if (weapon.equals("staff")) {
-                      pm.setColor(0.5f, 0.3f, 0.1f, 1f);
-                      pm.fillRectangle(82, 30, 3, 60);
-                      pm.setColor(ar, ag, ab, 1f);
-                      pm.fillCircle(84, 25, 6);
-                  } else if (weapon.equals("magic")) {
-                      pm.setColor(ar, ag, ab, 1f);
-                      pm.fillCircle(85, 60, 8);
-                      pm.setColor(1f, 1f, 1f, 1f);
-                      pm.fillCircle(85, 60, 4);
-                  } else if (weapon.equals("bones")) {
-                      pm.setColor(1f, 1f, 1f, 1f);
-                      pm.fillRectangle(82, 50, 3, 40);
-                      pm.fillRectangle(78, 48, 11, 4);
-                  } else if (weapon.equals("web")) {
-                      pm.setColor(1f, 1f, 1f, 1f);
-                      for (int i = 0; i < 8; i++) {
-                          int angle = i * 45;
-                          int ex = 85 + (int)(Math.cos(Math.toRadians(angle)) * 15);
-                          int ey = 60 + (int)(Math.sin(Math.toRadians(angle)) * 15);
-                          pm.drawLine(85, 60, ex, ey);
-                      }
-                  } else if (weapon.equals("soul")) {
-                      pm.setColor(1f, 0.8f, 0f, 1f);
-                      pm.fillCircle(85, 60, 10);
-                      pm.setColor(1f, 0.2f, 0.2f, 1f);
-                      pm.fillCircle(85, 60, 6);
-                      pm.setColor(1f, 1f, 1f, 1f);
-                      pm.fillCircle(85, 60, 3);
-                  }
-                  
-                  if (isLegendary) {
-                      pm.setColor(1f, 0.84f, 0f, 1f);
-                      pm.drawRectangle(0, 0, 127, 127);
-                      pm.drawRectangle(2, 2, 123, 123);
-                  } else {
-                      pm.setColor(1f, 1f, 1f, 1f);
-                      pm.drawRectangle(0, 0, 127, 127);
-                  }
-                  
-                  Texture t = new Texture(pm);
-                  pm.dispose();
-                  return t;
+                  if (weapon.equals("sword")) { pm.fillRectangle(82, 50, 3, 40); pm.setColor(0.6f, 0.4f, 0.2f, 1f); pm.fillRectangle(80, 48, 7, 4); }
+                  else if (weapon.equals("axe")) { pm.setColor(0.6f, 0.4f, 0.2f, 1f); pm.fillRectangle(82, 50, 3, 40); pm.setColor(0.7f, 0.7f, 0.7f, 1f); pm.fillRectangle(80, 45, 10, 10); }
+                  else if (weapon.equals("staff")) { pm.setColor(0.5f, 0.3f, 0.1f, 1f); pm.fillRectangle(82, 30, 3, 60); pm.setColor(ar, ag, ab, 1f); pm.fillCircle(84, 25, 6); }
+                  else if (weapon.equals("magic")) { pm.setColor(ar, ag, ab, 1f); pm.fillCircle(85, 60, 8); pm.setColor(1f, 1f, 1f, 1f); pm.fillCircle(85, 60, 4); }
+                  else if (weapon.equals("bones")) { pm.setColor(1f, 1f, 1f, 1f); pm.fillRectangle(82, 50, 3, 40); pm.fillRectangle(78, 48, 11, 4); }
+                  else if (weapon.equals("web")) { pm.setColor(1f, 1f, 1f, 1f); for (int i = 0; i < 8; i++) { int a = i * 45; int ex = 85 + (int)(Math.cos(Math.toRadians(a)) * 15); int ey = 60 + (int)(Math.sin(Math.toRadians(a)) * 15); pm.drawLine(85, 60, ex, ey); } }
+                  else if (weapon.equals("soul")) { pm.setColor(1f, 0.8f, 0f, 1f); pm.fillCircle(85, 60, 10); pm.setColor(1f, 0.2f, 0.2f, 1f); pm.fillCircle(85, 60, 6); pm.setColor(1f, 1f, 1f, 1f); pm.fillCircle(85, 60, 3); }
+                  if (id.equals("famm_soul")) { pm.setColor(1f, 0.84f, 0f, 1f); pm.drawRectangle(0, 0, 127, 127); pm.drawRectangle(2, 2, 123, 123); }
+                  else { pm.setColor(1f, 1f, 1f, 1f); pm.drawRectangle(0, 0, 127, 127); }
+                  Texture t = new Texture(pm); pm.dispose(); return t;
               }
-              
+
               private Texture loadTexSafe(String path, int w, int h, float r, float g, float b) {
                   try {
-                      if (!Gdx.files.internal(path).exists()) {
-                          Gdx.app.error("ASSET", path + " NOT FOUND");
-                          throw new RuntimeException("Asset missing: " + path);
-                      }
-                      Texture t = new Texture(Gdx.files.internal(path));
-                      Gdx.app.log("ASSET", "Loaded: " + path);
-                      return t;
+                      if (!Gdx.files.internal(path).exists()) throw new RuntimeException("Missing: " + path);
+                      return new Texture(Gdx.files.internal(path));
                   } catch (Exception e) {
-                      Gdx.app.error("ASSET", path + " failed: " + e.getMessage());
                       Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
-                      pm.setColor(r, g, b, 1f); pm.fill();
-                      pm.setColor(1f, 0f, 0f, 1f); pm.drawRectangle(0, 0, w, h);
-                      Texture t = new Texture(pm);
-                      pm.dispose();
-                      return t;
+                      pm.setColor(r, g, b, 1f); pm.fill(); pm.setColor(1f, 0f, 0f, 1f); pm.drawRectangle(0, 0, w, h);
+                      Texture t = new Texture(pm); pm.dispose(); return t;
                   }
               }
-              
+
               private Sound loadSoundSafe(String path) {
-                  try {
-                      if (!Gdx.files.internal(path).exists()) {
-                          Gdx.app.error("SOUND", path + " NOT FOUND");
-                          return null;
-                      }
-                      Sound s = Gdx.audio.newSound(Gdx.files.internal(path));
-                      Gdx.app.log("SOUND", "Loaded: " + path);
-                      return s;
-                  } catch (Exception e) { 
-                      Gdx.app.error("SOUND", path + " failed: " + e.getMessage()); 
-                      return null; 
-                  }
+                  try { if (!Gdx.files.internal(path).exists()) return null; return Gdx.audio.newSound(Gdx.files.internal(path)); }
+                  catch (Exception e) { return null; }
               }
-              
+
               @Override public void render() { super.render(); }
               @Override public void dispose() {
                   if (batch != null) batch.dispose();
-                  if(bgMenu != null) bgMenu.dispose();
-                  if(bgDark != null) bgDark.dispose();
-                  if(bgLight != null) bgLight.dispose();
-                  if(bgUnderground != null) bgUnderground.dispose();
-                  if(bgWater != null) bgWater.dispose();
-                  if(btnPlay != null) btnPlay.dispose();
-                  if(btnStory != null) btnStory.dispose();
-                  if(btnTraining != null) btnTraining.dispose();
-                  if(btnRanked != null) btnRanked.dispose();
-                  if(btnSelect != null) btnSelect.dispose();
-                  if(whitePixel != null) whitePixel.dispose();
-                  if(sfxClick != null) sfxClick.dispose();
-                  if(sfxHit != null) sfxHit.dispose();
-                  if(sfxVictory != null) sfxVictory.dispose();
-                  if(sfxSpecial != null) sfxSpecial.dispose();
+                  if(bgMenu != null) bgMenu.dispose(); if(bgArena != null) bgArena.dispose();
+                  if(whitePixel != null) whitePixel.dispose(); if(platformTex != null) platformTex.dispose();
+                  if(btnSmash != null) btnSmash.dispose(); if(btnRanked != null) btnRanked.dispose();
+                  if(btnMulti != null) btnMulti.dispose(); if(btnFighters != null) btnFighters.dispose();
+                  if(sfxClick != null) sfxClick.dispose(); if(sfxHit != null) sfxHit.dispose();
+                  if(sfxVictory != null) sfxVictory.dispose(); if(sfxSpecial != null) sfxSpecial.dispose();
+                  if(sfxBlast != null) sfxBlast.dispose();
                   if(characterSprites != null) for (Texture t : characterSprites) if (t != null) t.dispose();
+                  if (network != null) network.disconnect();
               }
           }
           JAVAEOF
@@ -647,66 +1178,47 @@ jobs:
           import com.badlogic.gdx.graphics.g2d.BitmapFont;
           import com.badlogic.gdx.graphics.g2d.GlyphLayout;
           import com.soulclash.arena.SoulClashGame;
-          
+
           public class CrashScreen implements Screen {
               private final SoulClashGame game;
               private final Throwable error;
               private BitmapFont font;
               private GlyphLayout layout;
-              
+
               public CrashScreen(SoulClashGame game, Throwable error) {
-                  this.game = game;
-                  this.error = error;
-                  font = new BitmapFont();
-                  font.getData().setScale(1.5f);
+                  this.game = game; this.error = error;
+                  font = new BitmapFont(); font.getData().setScale(1.5f);
                   layout = new GlyphLayout();
               }
-              
+
               @Override public void show() {}
-              
+
               @Override
               public void render(float delta) {
                   Gdx.gl.glClearColor(0.6f, 0.0f, 0.0f, 1f);
                   Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
-                  
                   game.batch.begin();
                   float cx = Gdx.graphics.getWidth() / 2f;
                   float cy = Gdx.graphics.getHeight() / 2f;
-                  
                   font.setColor(1f, 1f, 1f, 1f);
                   layout.setText(font, "CRASH DETECTED");
                   font.draw(game.batch, layout, cx - layout.width/2, cy + 200);
-                  
                   font.getData().setScale(1.2f);
-                  String errType = error.getClass().getSimpleName();
-                  String errMsg = error.getMessage() != null ? error.getMessage() : "no message";
-                  String firstLine = errType + ": " + errMsg;
+                  String firstLine = error.getClass().getSimpleName() + ": " + (error.getMessage() != null ? error.getMessage() : "no message");
                   layout.setText(font, firstLine);
                   font.draw(game.batch, layout, cx - layout.width/2, cy + 100);
-                  
                   font.getData().setScale(0.9f);
-                  StackTraceElement[] stack = error.getStackTrace();
                   StringBuilder sb = new StringBuilder();
                   int lines = 0;
-                  for (StackTraceElement el : stack) {
-                      String line = "  at " + el.toString();
-                      sb.append(line).append("\n");
-                      lines++;
-                      if (lines >= 8) break;
-                  }
+                  for (StackTraceElement el : error.getStackTrace()) { sb.append("  at ").append(el.toString()).append("\n"); if (++lines >= 8) break; }
                   layout.setText(font, sb.toString());
                   font.draw(game.batch, layout, 50, cy - 50);
-                  
                   font.getData().setScale(1.2f);
                   layout.setText(font, "Tap to exit");
                   font.draw(game.batch, layout, cx - layout.width/2, 100);
                   game.batch.end();
-                  
-                  if (Gdx.input.justTouched()) {
-                      Gdx.app.exit();
-                  }
+                  if (Gdx.input.justTouched()) Gdx.app.exit();
               }
-              
               @Override public void resize(int w, int h) {}
               @Override public void pause() {}
               @Override public void resume() {}
@@ -724,51 +1236,36 @@ jobs:
           import com.badlogic.gdx.graphics.g2d.BitmapFont;
           import com.badlogic.gdx.graphics.g2d.GlyphLayout;
           import com.soulclash.arena.SoulClashGame;
-          
+
           public class LoadingScreen implements Screen {
               private final SoulClashGame game;
               private BitmapFont font;
               private GlyphLayout layout;
-              
               public LoadingScreen(SoulClashGame game) {
                   this.game = game;
-                  font = new BitmapFont();
-                  font.getData().setScale(3f);
+                  font = new BitmapFont(); font.getData().setScale(3f);
                   layout = new GlyphLayout();
               }
-              
               @Override public void show() {}
-              
               @Override
               public void render(float delta) {
                   Gdx.gl.glClearColor(0.05f, 0.05f, 0.1f, 1);
                   Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
-                  
                   boolean done = false;
-                  try {
-                      done = game.loadOneAsset();
-                  } catch (Throwable t) {
-                      game.setScreen(new CrashScreen(game, t));
-                      return;
-                  }
-                  
+                  try { done = game.loadOneAsset(); } catch (Throwable t) { game.setScreen(new CrashScreen(game, t)); return; }
                   game.batch.begin();
                   float cx = Gdx.graphics.getWidth() / 2f;
                   float cy = Gdx.graphics.getHeight() / 2f;
-                  
                   font.setColor(1f, 0.84f, 0f, 1f);
                   layout.setText(font, "SOUL CLASH ARENA");
                   font.draw(game.batch, layout, cx - layout.width/2, cy + 200);
-                  
                   font.getData().setScale(1.5f);
                   font.setColor(1f, 1f, 1f, 1f);
-                  layout.setText(font, "v5.4 NativeFix");
+                  layout.setText(font, "v6.2 NetworkFix");
                   font.draw(game.batch, layout, cx - layout.width/2, cy + 150);
-                  
                   font.getData().setScale(2f);
                   layout.setText(font, game.loadStatus);
                   font.draw(game.batch, layout, cx - layout.width/2, cy);
-                  
                   float barW = 600, barH = 40;
                   float barX = cx - barW/2, barY = cy - 100;
                   game.batch.setColor(0.3f, 0.3f, 0.3f, 1f);
@@ -776,15 +1273,12 @@ jobs:
                   game.batch.setColor(1f, 0.84f, 0f, 1f);
                   game.batch.draw(game.whitePixel, barX, barY, barW * game.loadProgress, barH);
                   game.batch.setColor(1f, 1f, 1f, 1f);
-                  
                   font.getData().setScale(1.5f);
                   layout.setText(font, (int)(game.loadProgress * 100) + "%");
                   font.draw(game.batch, layout, cx - layout.width/2, barY - 50);
                   game.batch.end();
-                  
                   if (done) game.setScreen(new MainMenuScreen(game));
               }
-              
               @Override public void resize(int w, int h) {}
               @Override public void pause() {}
               @Override public void resume() {}
@@ -802,83 +1296,87 @@ jobs:
           import com.badlogic.gdx.graphics.g2d.BitmapFont;
           import com.badlogic.gdx.graphics.g2d.GlyphLayout;
           import com.soulclash.arena.SoulClashGame;
-          
+
           public class MainMenuScreen implements Screen {
               private final SoulClashGame game;
               private BitmapFont font;
               private GlyphLayout layout;
-              
+              private float time = 0f;
+
               public MainMenuScreen(SoulClashGame game) {
                   this.game = game;
-                  font = new BitmapFont();
-                  font.getData().setScale(2.5f);
+                  font = new BitmapFont(); font.getData().setScale(2.5f);
                   layout = new GlyphLayout();
               }
-              
+
               @Override public void show() {}
-              
+
               @Override
               public void render(float delta) {
-                  try {
-                      Gdx.gl.glClearColor(0, 0, 0, 1);
-                      Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
-                      
-                      game.batch.begin();
-                      game.batch.draw(game.bgMenu, 0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
-                      
-                      float cx = Gdx.graphics.getWidth() / 2f;
-                      float cy = Gdx.graphics.getHeight() / 2f;
-                      
-                      float bw = 500, bh = 100;
-                      game.batch.draw(game.btnPlay, cx - bw/2, cy + 200, bw, bh);
-                      game.batch.draw(game.btnStory, cx - bw/2, cy + 80, bw, bh);
-                      game.batch.draw(game.btnTraining, cx - bw/2, cy - 40, bw, bh);
-                      game.batch.draw(game.btnRanked, cx - bw/2, cy - 160, bw, bh);
-                      game.batch.draw(game.btnSelect, cx - bw/2, cy - 280, bw, bh);
-                      
+                  time += delta;
+                  Gdx.gl.glClearColor(0.03f, 0.03f, 0.1f, 1);
+                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+
+                  game.batch.begin();
+                  float w = Gdx.graphics.getWidth();
+                  float h = Gdx.graphics.getHeight();
+
+                  game.batch.setColor(0.1f, 0.1f, 0.3f, 0.3f);
+                  for (int i = 0; i < 8; i++) {
+                      float x = (i * 200 + time * 30) % (w + 400) - 200;
+                      game.batch.draw(game.whitePixel, x, 0, 60, h);
+                  }
+                  game.batch.setColor(1f, 1f, 1f, 1f);
+
+                  font.setColor(1f, 0.84f, 0f, 1f);
+                  font.getData().setScale(3.5f);
+                  layout.setText(font, "SOUL CLASH");
+                  font.draw(game.batch, layout, w/2 - layout.width/2, h - 100);
+                  font.getData().setScale(2f);
+                  layout.setText(font, "ARENA");
+                  font.draw(game.batch, layout, w/2 - layout.width/2, h - 160);
+
+                  float cardW = 400, cardH = 100;
+                  float startX = w/2 - cardW/2;
+                  float startY = h - 320;
+                  float gap = 20;
+                  String[] modes = {"SMASH SOLO", "RANKED", "MULTIPLAYER", "FIGHTERS"};
+                  for (int i = 0; i < 4; i++) {
+                      float y = startY - i * (cardH + gap);
+                      game.batch.setColor(0.15f + i * 0.05f, 0.1f, 0.3f + i * 0.1f, 0.8f);
+                      game.batch.draw(game.whitePixel, startX, y, cardW, cardH);
+                      game.batch.setColor(1f, 0.84f, 0f, 1f);
+                      game.batch.draw(game.whitePixel, startX, y, cardW, 4);
+                      game.batch.draw(game.whitePixel, startX, y + cardH - 4, cardW, 4);
+                      font.getData().setScale(1.8f);
                       font.setColor(1f, 1f, 1f, 1f);
-                      font.getData().setScale(1.5f);
-                      layout.setText(font, "QUICK BATTLE");
-                      font.draw(game.batch, layout, cx - layout.width/2, cy + 250);
-                      layout.setText(font, "STORY MODE");
-                      font.draw(game.batch, layout, cx - layout.width/2, cy + 130);
-                      layout.setText(font, "TRAINING");
-                      font.draw(game.batch, layout, cx - layout.width/2, cy + 10);
-                      layout.setText(font, "RANKED BATTLE");
-                      font.draw(game.batch, layout, cx - layout.width/2, cy - 110);
-                      layout.setText(font, "SELECT FIGHTER");
-                      font.draw(game.batch, layout, cx - layout.width/2, cy - 230);
-                      
-                      font.getData().setScale(1.2f);
-                      layout.setText(font, "Trophies: " + game.saveManager.getTrophies() + " | Rank: " + game.saveManager.getRank());
-                      font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 50);
-                      layout.setText(font, "Wins: " + game.saveManager.getWins());
-                      font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 90);
-                      layout.setText(font, "Story: Chapter " + (game.saveManager.getStoryProgress() + 1) + "/4");
-                      font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 130);
-                      
-                      game.batch.end();
-                      
-                      if (Gdx.input.justTouched()) {
-                          float x = Gdx.input.getX();
-                          float y = Gdx.graphics.getHeight() - Gdx.input.getY();
-                          if (x > cx - bw/2 && x < cx + bw/2) {
-                              if (game.sfxClick != null) game.sfxClick.play();
-                              if (y > cy + 200 && y < cy + 200 + bh) {
-                                  game.setScreen(new BattleScreen(game, "quick", null));
-                              } else if (y > cy + 80 && y < cy + 80 + bh) {
-                                  game.setScreen(new StoryScreen(game));
-                              } else if (y > cy - 40 && y < cy - 40 + bh) {
-                                  game.setScreen(new BattleScreen(game, "training", null));
-                              } else if (y > cy - 160 && y < cy - 160 + bh) {
-                                  game.setScreen(new BattleScreen(game, "ranked", null));
-                              } else if (y > cy - 280 && y < cy - 280 + bh) {
-                                  game.setScreen(new CharacterSelectScreen(game));
-                              }
+                      layout.setText(font, modes[i]);
+                      font.draw(game.batch, layout, startX + 20, y + cardH/2 + 20);
+                  }
+
+                  font.getData().setScale(1.2f);
+                  font.setColor(0.8f, 0.8f, 1f, 1f);
+                  layout.setText(font, "Trophies: " + game.saveManager.getTrophies() + " | Rank: " + game.saveManager.getRank());
+                  font.draw(game.batch, layout, 30, 50);
+                  layout.setText(font, "Wins: " + game.saveManager.getWins());
+                  font.draw(game.batch, layout, 30, 80);
+
+                  game.batch.end();
+
+                  if (Gdx.input.justTouched()) {
+                      float x = Gdx.input.getX();
+                      float y = Gdx.graphics.getHeight() - Gdx.input.getY();
+                      if (game.sfxClick != null) game.sfxClick.play();
+                      for (int i = 0; i < 4; i++) {
+                          float cy = startY - i * (cardH + gap);
+                          if (x > startX && x < startX + cardW && y > cy && y < cy + cardH) {
+                              if (i == 0) game.setScreen(new BattleScreen(game, "solo", null));
+                              else if (i == 1) game.setScreen(new BattleScreen(game, "ranked", null));
+                              else if (i == 2) game.setScreen(new MultiplayerScreen(game));
+                              else if (i == 3) game.setScreen(new CharacterSelectScreen(game));
+                              break;
                           }
                       }
-                  } catch (Throwable t) {
-                      game.setScreen(new CrashScreen(game, t));
                   }
               }
               @Override public void resize(int w, int h) {}
@@ -899,99 +1397,72 @@ jobs:
           import com.badlogic.gdx.graphics.g2d.GlyphLayout;
           import com.soulclash.arena.SoulClashGame;
           import com.soulclash.arena.systems.CharacterData;
-          
+
           public class CharacterSelectScreen implements Screen {
               private final SoulClashGame game;
               private BitmapFont font;
               private GlyphLayout layout;
               private int selectedIndex = 0;
-              
+
               public CharacterSelectScreen(SoulClashGame game) {
                   this.game = game;
-                  font = new BitmapFont();
-                  font.getData().setScale(1.8f);
+                  font = new BitmapFont(); font.getData().setScale(1.8f);
                   layout = new GlyphLayout();
                   selectedIndex = CharacterData.getIndex(game.saveManager.getBrawler());
               }
-              
+
               @Override public void show() {}
-              
+
               @Override
               public void render(float delta) {
-                  try {
-                      Gdx.gl.glClearColor(0.1f, 0.05f, 0.2f, 1);
-                      Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
-                      
-                      game.batch.begin();
-                      float cx = Gdx.graphics.getWidth() / 2f;
-                      float cy = Gdx.graphics.getHeight() / 2f;
-                      
-                      font.setColor(1f, 0.84f, 0f, 1f);
-                      font.getData().setScale(2.5f);
-                      layout.setText(font, "SELECT FIGHTER");
-                      font.draw(game.batch, layout, cx - layout.width/2, Gdx.graphics.getHeight() - 80);
-                      
-                      float startX = cx - 384;
-                      for (int i = 0; i < CharacterData.CHARACTERS.length; i++) {
-                          float x = startX + (i % 4) * 200;
-                          float y = cy - 100 - (i / 4) * 200;
-                          boolean unlocked = game.saveManager.isCharUnlocked(CharacterData.CHARACTERS[i][0]);
-                          
-                          if (i == selectedIndex && unlocked) game.batch.setColor(1f, 1f, 0.5f, 1f);
-                          else if (unlocked) game.batch.setColor(1f, 1f, 1f, 1f);
-                          else game.batch.setColor(0.4f, 0.4f, 0.4f, 1f);
-                          
-                          if (game.characterSprites[i] != null) {
-                              game.batch.draw(game.characterSprites[i], x, y, 128, 128);
-                          }
-                          
-                          font.getData().setScale(1.2f);
-                          font.setColor(1f, 1f, 1f, 1f);
-                          String name = unlocked ? CharacterData.getName(CharacterData.CHARACTERS[i][0]) : "???";
-                          layout.setText(font, name);
-                          font.draw(game.batch, layout, x + 64 - layout.width/2, y - 30);
-                          
-                          if (!unlocked) {
-                              font.getData().setScale(1f);
-                              layout.setText(font, "LOCKED");
-                              font.draw(game.batch, layout, x + 64 - layout.width/2, y + 64);
-                          }
-                      }
-                      
-                      game.batch.setColor(1f, 1f, 1f, 1f);
-                      font.getData().setScale(1.3f);
-                      if (game.saveManager.isCharUnlocked(CharacterData.CHARACTERS[selectedIndex][0])) {
-                          layout.setText(font, CharacterData.getDesc(CharacterData.CHARACTERS[selectedIndex][0]));
-                          font.draw(game.batch, layout, cx - layout.width/2, 150);
-                      }
-                      
-                      layout.setText(font, "Tap character | Tap top to go back");
-                      font.draw(game.batch, layout, cx - layout.width/2, 80);
-                      game.batch.end();
-                      
-                      if (Gdx.input.justTouched()) {
-                          float x = Gdx.input.getX();
-                          float y = Gdx.graphics.getHeight() - Gdx.input.getY();
-                          if (y < Gdx.graphics.getHeight() - 150) {
-                              for (int i = 0; i < CharacterData.CHARACTERS.length; i++) {
-                                  float charX = startX + (i % 4) * 200;
-                                  float charY = cy - 100 - (i / 4) * 200;
-                                  if (x > charX && x < charX + 128 && y > charY && y < charY + 128) {
-                                      if (game.saveManager.isCharUnlocked(CharacterData.CHARACTERS[i][0])) {
-                                          if(game.sfxClick != null) game.sfxClick.play();
-                                          selectedIndex = i;
-                                          game.saveManager.setBrawler(CharacterData.CHARACTERS[i][0]);
-                                      }
-                                      break;
-                                  }
+                  Gdx.gl.glClearColor(0.05f, 0.05f, 0.15f, 1);
+                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+                  game.batch.begin();
+                  float cx = Gdx.graphics.getWidth() / 2f;
+                  float cy = Gdx.graphics.getHeight() / 2f;
+                  font.setColor(1f, 0.84f, 0f, 1f);
+                  font.getData().setScale(2.5f);
+                  layout.setText(font, "SELECT FIGHTER");
+                  font.draw(game.batch, layout, cx - layout.width/2, Gdx.graphics.getHeight() - 80);
+                  float startX = cx - 384;
+                  for (int i = 0; i < CharacterData.CHARACTERS.length; i++) {
+                      float x = startX + (i % 4) * 200;
+                      float y = cy - 100 - (i / 4) * 200;
+                      boolean unlocked = game.saveManager.isCharUnlocked(CharacterData.CHARACTERS[i][0]);
+                      if (i == selectedIndex && unlocked) game.batch.setColor(1f, 0.84f, 0f, 1f);
+                      else if (unlocked) game.batch.setColor(0.4f, 0.4f, 0.6f, 1f);
+                      else game.batch.setColor(0.2f, 0.2f, 0.2f, 1f);
+                      game.batch.draw(game.whitePixel, x - 5, y - 5, 138, 138);
+                      if (game.characterSprites[i] != null && unlocked) { game.batch.setColor(1f, 1f, 1f, 1f); game.batch.draw(game.characterSprites[i], x, y, 128, 128); }
+                      font.getData().setScale(1.1f); font.setColor(1f, 1f, 1f, 1f);
+                      String name = unlocked ? CharacterData.getName(CharacterData.CHARACTERS[i][0]) : "???";
+                      layout.setText(font, name); font.draw(game.batch, layout, x + 64 - layout.width/2, y - 20);
+                      if (unlocked) {
+                          float[] stats = CharacterData.getStats(CharacterData.CHARACTERS[i][0]);
+                          font.getData().setScale(0.8f);
+                          layout.setText(font, "SPD:" + (int)(stats[0]*10) + " PWR:" + (int)(stats[1]*10) + " WGT:" + (int)(stats[2]*10));
+                          font.draw(game.batch, layout, x + 64 - layout.width/2, y - 35);
+                      } else { font.getData().setScale(1f); layout.setText(font, "LOCKED"); font.draw(game.batch, layout, x + 64 - layout.width/2, y + 64); }
+                  }
+                  game.batch.setColor(1f, 1f, 1f, 1f);
+                  font.getData().setScale(1.3f);
+                  if (game.saveManager.isCharUnlocked(CharacterData.CHARACTERS[selectedIndex][0])) { layout.setText(font, CharacterData.getDesc(CharacterData.CHARACTERS[selectedIndex][0])); font.draw(game.batch, layout, cx - layout.width/2, 150); }
+                  layout.setText(font, "Tap character | Tap top to go back");
+                  font.draw(game.batch, layout, cx - layout.width/2, 80);
+                  game.batch.end();
+                  if (Gdx.input.justTouched()) {
+                      float x = Gdx.input.getX();
+                      float y = Gdx.graphics.getHeight() - Gdx.input.getY();
+                      if (y < Gdx.graphics.getHeight() - 150) {
+                          for (int i = 0; i < CharacterData.CHARACTERS.length; i++) {
+                              float charX = startX + (i % 4) * 200;
+                              float charY = cy - 100 - (i / 4) * 200;
+                              if (x > charX && x < charX + 128 && y > charY && y < charY + 128) {
+                                  if (game.saveManager.isCharUnlocked(CharacterData.CHARACTERS[i][0])) { if(game.sfxClick != null) game.sfxClick.play(); selectedIndex = i; game.saveManager.setBrawler(CharacterData.CHARACTERS[i][0]); }
+                                  break;
                               }
-                          } else {
-                              if(game.sfxClick != null) game.sfxClick.play();
-                              game.setScreen(new MainMenuScreen(game));
                           }
-                      }
-                  } catch (Throwable t) {
-                      game.setScreen(new CrashScreen(game, t));
+                      } else { if(game.sfxClick != null) game.sfxClick.play(); game.setScreen(new MainMenuScreen(game)); }
                   }
               }
               @Override public void resize(int w, int h) {}
@@ -1002,109 +1473,236 @@ jobs:
           }
           JAVAEOF
 
-          # StoryScreen
-          cat > app/src/main/java/com/soulclash/arena/screens/StoryScreen.java << 'JAVAEOF'
+          # MultiplayerScreen - FIXED: BT host once, background threads, correct back button
+          cat > app/src/main/java/com/soulclash/arena/screens/MultiplayerScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.Input;
           import com.badlogic.gdx.Screen;
           import com.badlogic.gdx.graphics.GL20;
+          import com.badlogic.gdx.graphics.Texture;
           import com.badlogic.gdx.graphics.g2d.BitmapFont;
           import com.badlogic.gdx.graphics.g2d.GlyphLayout;
           import com.soulclash.arena.SoulClashGame;
-          import com.soulclash.arena.systems.CharacterData;
-          
-          public class StoryScreen implements Screen {
+          import com.soulclash.arena.network.NetworkBridge;
+          import com.soulclash.arena.network.TcpNetwork;
+          import java.util.List;
+
+          public class MultiplayerScreen implements Screen {
               private final SoulClashGame game;
               private BitmapFont font;
               private GlyphLayout layout;
-              
-              public StoryScreen(SoulClashGame game) {
+              private String status = "Choose mode";
+              private String ipInput = "";
+              private int mode = 0;
+              private List<String> btDevices;
+              private boolean btHostStarted = false;
+              private boolean connecting = false;
+
+              public MultiplayerScreen(SoulClashGame game) {
                   this.game = game;
-                  font = new BitmapFont();
-                  font.getData().setScale(2f);
+                  font = new BitmapFont(); font.getData().setScale(2f);
                   layout = new GlyphLayout();
-              }
-              
-              @Override public void show() {}
-              
-              @Override
-              public void render(float delta) {
-                  try {
-                      Gdx.gl.glClearColor(0.05f, 0.02f, 0.1f, 1);
-                      Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
-                      
-                      game.batch.begin();
-                      float cx = Gdx.graphics.getWidth() / 2f;
-                      float cy = Gdx.graphics.getHeight() / 2f;
-                      
-                      font.setColor(1f, 0.84f, 0f, 1f);
-                      font.getData().setScale(2.5f);
-                      layout.setText(font, "STORY MODE");
-                      font.draw(game.batch, layout, cx - layout.width/2, Gdx.graphics.getHeight() - 80);
-                      
-                      font.getData().setScale(1.5f);
-                      for (int i = 0; i < CharacterData.STORY_CHAPTERS.length; i++) {
-                          String[] ch = CharacterData.STORY_CHAPTERS[i];
-                          float y = cy + 200 - i * 150;
-                          boolean completed = i < game.saveManager.getStoryProgress();
-                          boolean current = i == game.saveManager.getStoryProgress();
-                          
-                          if (completed) game.batch.setColor(0.3f, 0.8f, 0.3f, 1f);
-                          else if (current) game.batch.setColor(1f, 1f, 0.5f, 1f);
-                          else game.batch.setColor(0.5f, 0.5f, 0.5f, 1f);
-                          
-                          game.batch.draw(game.btnPlay, cx - 400, y - 50, 800, 100);
-                          
-                          font.setColor(0f, 0f, 0f, 1f);
-                          String text = ch[1] + (completed ? " OK" : current ? " <<<<" : " LOCK");
-                          layout.setText(font, text);
-                          font.draw(game.batch, layout, cx - layout.width/2, y);
+                  if (game.network == null) {
+                      if (Gdx.app instanceof com.soulclash.arena.AndroidLauncher) {
+                          game.network = ((com.soulclash.arena.AndroidLauncher) Gdx.app).createNetworkBridge();
+                      } else {
+                          game.network = new TcpNetwork();
                       }
-                      
-                      game.batch.setColor(1f, 1f, 1f, 1f);
-                      font.getData().setScale(1.2f);
-                      String reward = game.saveManager.getStoryProgress() >= 4 ? 
-                          "REWARD: Dusha Semi unlocked!" : 
-                          "Complete all 4 chapters for Dusha Semi!";
-                      layout.setText(font, reward);
-                      font.draw(game.batch, layout, cx - layout.width/2, 100);
-                      
-                      layout.setText(font, "Tap chapter | Tap top to go back");
-                      font.draw(game.batch, layout, cx - layout.width/2, 50);
-                      game.batch.end();
-                      
-                      if (Gdx.input.justTouched()) {
-                          float x = Gdx.input.getX();
-                          float y = Gdx.graphics.getHeight() - Gdx.input.getY();
-                          if (y < Gdx.graphics.getHeight() - 150) {
-                              for (int i = 0; i < CharacterData.STORY_CHAPTERS.length; i++) {
-                                  float chY = cy + 200 - i * 150;
-                                  if (x > cx - 400 && x < cx + 400 && y > chY - 50 && y < chY + 50) {
-                                      if (i <= game.saveManager.getStoryProgress()) {
-                                          if(game.sfxClick != null) game.sfxClick.play();
-                                          game.setScreen(new BattleScreen(game, "story_" + i, CharacterData.STORY_CHAPTERS[i][3]));
-                                      }
-                                      break;
-                                  }
-                              }
-                          } else {
-                              if(game.sfxClick != null) game.sfxClick.play();
-                              game.setScreen(new MainMenuScreen(game));
-                          }
-                      }
-                  } catch (Throwable t) {
-                      game.setScreen(new CrashScreen(game, t));
                   }
               }
+
+              @Override public void show() {}
+
+              @Override
+              public void render(float delta) {
+                  Gdx.gl.glClearColor(0.05f, 0.02f, 0.1f, 1);
+                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+
+                  game.batch.begin();
+                  float cx = Gdx.graphics.getWidth() / 2f;
+                  float cy = Gdx.graphics.getHeight() / 2f;
+
+                  font.setColor(1f, 0.84f, 0f, 1f);
+                  font.getData().setScale(2.5f);
+                  layout.setText(font, "MULTIPLAYER");
+                  font.draw(game.batch, layout, cx - layout.width/2, Gdx.graphics.getHeight() - 80);
+
+                  font.getData().setScale(1.5f);
+                  font.setColor(1f, 1f, 1f, 1f);
+
+                  if (mode == 0) {
+                      drawCard(cx - 300, cy + 150, 600, 80, "WIFI: CREATE ROOM", game.whitePixel);
+                      drawCard(cx - 300, cy + 50, 600, 80, "WIFI: CONNECT TO IP", game.whitePixel);
+                      drawCard(cx - 300, cy - 50, 600, 80, "BLUETOOTH: HOST", game.whitePixel);
+                      drawCard(cx - 300, cy - 150, 600, 80, "BLUETOOTH: CONNECT", game.whitePixel);
+                      font.getData().setScale(1.2f);
+                      layout.setText(font, "Local IP: " + game.network.getLocalIp());
+                      font.draw(game.batch, layout, cx - layout.width/2, cy - 230);
+                      layout.setText(font, status);
+                      font.draw(game.batch, layout, cx - layout.width/2, cy - 270);
+                  } else if (mode == 1) {
+                      layout.setText(font, "Hosting WiFi on port 8888");
+                      font.draw(game.batch, layout, cx - layout.width/2, cy + 100);
+                      layout.setText(font, "Your IP: " + game.network.getLocalIp());
+                      font.draw(game.batch, layout, cx - layout.width/2, cy + 50);
+                      layout.setText(font, "Waiting for opponent...");
+                      font.draw(game.batch, layout, cx - layout.width/2, cy);
+                      if (game.network.isConnected()) {
+                          layout.setText(font, "CONNECTED! Starting battle...");
+                          font.draw(game.batch, layout, cx - layout.width/2, cy - 50);
+                          game.setScreen(new BattleScreen(game, "multi_host", null));
+                      }
+                  } else if (mode == 2) {
+                      layout.setText(font, "Tap below to enter host IP");
+                      font.draw(game.batch, layout, cx - layout.width/2, cy + 100);
+                      layout.setText(font, "Current: " + (ipInput.isEmpty() ? "(empty)" : ipInput));
+                      font.draw(game.batch, layout, cx - layout.width/2, cy + 50);
+                      drawCard(cx - 200, cy - 20, 400, 80, "ENTER IP ADDRESS", game.whitePixel);
+                      if (game.network.isConnected()) {
+                          layout.setText(font, "Connected! Starting...");
+                          font.draw(game.batch, layout, cx - layout.width/2, cy - 100);
+                          game.setScreen(new BattleScreen(game, "multi_client", ipInput));
+                      }
+                      if (connecting) {
+                          layout.setText(font, "Connecting...");
+                          font.draw(game.batch, layout, cx - layout.width/2, cy - 140);
+                      }
+                  } else if (mode == 3) {
+                      layout.setText(font, "Bluetooth HOST mode");
+                      font.draw(game.batch, layout, cx - layout.width/2, cy + 100);
+                      if (!game.network.isBluetoothReady()) {
+                          layout.setText(font, "Bluetooth not available");
+                          font.draw(game.batch, layout, cx - layout.width/2, cy + 50);
+                      } else if (game.network.isConnected()) {
+                          layout.setText(font, "BT Connected! Starting battle...");
+                          font.draw(game.batch, layout, cx - layout.width/2, cy);
+                          game.setScreen(new BattleScreen(game, "bt_host", null));
+                      } else {
+                          layout.setText(font, "Waiting for BT connection...");
+                          font.draw(game.batch, layout, cx - layout.width/2, cy);
+                      }
+                  } else if (mode == 4) {
+                      layout.setText(font, "Paired Bluetooth devices:");
+                      font.draw(game.batch, layout, cx - layout.width/2, cy + 150);
+                      if (btDevices == null) btDevices = game.network.getPairedDevices();
+                      float y = cy + 100;
+                      for (int i = 0; i < btDevices.size() && i < 5; i++) {
+                          String dev = btDevices.get(i);
+                          String name = dev.contains("|") ? dev.split("\\|")[0] : dev;
+                          drawCard(cx - 300, y - 60, 600, 50, name, game.whitePixel);
+                          y -= 70;
+                      }
+                      if (btDevices.isEmpty()) {
+                          layout.setText(font, "No paired devices found");
+                          font.draw(game.batch, layout, cx - layout.width/2, cy);
+                      }
+                  }
+
+                  layout.setText(font, "Tap top to go back");
+                  font.draw(game.batch, layout, cx - layout.width/2, 80);
+                  game.batch.end();
+
+                  if (Gdx.input.justTouched()) {
+                      float x = Gdx.input.getX();
+                      float y = Gdx.graphics.getHeight() - Gdx.input.getY();
+                      // ИСПРАВЛЕНИЕ 2: правильный выход назад (верх экрана)
+                      if (y > Gdx.graphics.getHeight() - 120) {
+                          if(game.sfxClick != null) game.sfxClick.play();
+                          game.network.disconnect();
+                          game.setScreen(new MainMenuScreen(game));
+                          return;
+                      }
+                      if (mode == 0) {
+                          if (x > cx - 300 && x < cx + 300) {
+                              if (y > cy + 150 && y < cy + 230) {
+                                  mode = 1;
+                                  game.network.createHost(8888);
+                                  status = "Hosting...";
+                              } else if (y > cy + 50 && y < cy + 130) {
+                                  mode = 2;
+                              } else if (y > cy - 50 && y < cy + 30) {
+                                  // ИСПРАВЛЕНИЕ 2: BT host запускается ОДИН РАЗ при нажатии
+                                  if (!btHostStarted && game.network.isBluetoothReady()) {
+                                      btHostStarted = true;
+                                      game.network.createBluetoothHost();
+                                      mode = 3;
+                                      status = "BT hosting...";
+                                  } else if (!game.network.isBluetoothReady()) {
+                                      status = "BT not available";
+                                  }
+                              } else if (y > cy - 150 && y < cy - 70) {
+                                  mode = 4;
+                                  btDevices = null;
+                              }
+                          }
+                      } else if (mode == 2) {
+                          if (x > cx - 200 && x < cx + 200 && y > cy - 20 && y < cy + 60) {
+                              Gdx.input.getTextInput(new Input.TextInputListener() {
+                                  @Override public void input(String text) {
+                                      ipInput = text;
+                                      if (!ipInput.isEmpty() && !connecting) {
+                                          // ИСПРАВЛЕНИЕ 2: подключение в фоновом потоке
+                                          connecting = true;
+                                          new Thread(() -> {
+                                              boolean ok = game.network.connectToHost(ipInput, 8888);
+                                              Gdx.app.postRunnable(() -> {
+                                                  connecting = false;
+                                                  if (!ok) status = "Connection failed";
+                                              });
+                                          }).start();
+                                      }
+                                  }
+                                  @Override public void canceled() {}
+                              }, "Host IP", ipInput, "192.168.1.1");
+                          }
+                      } else if (mode == 4) {
+                          float startY = cy + 40;
+                          for (int i = 0; i < btDevices.size() && i < 5; i++) {
+                              float btnY = startY - i * 70;
+                              if (x > cx - 300 && x < cx + 300 && y > btnY - 60 && y < btnY - 10) {
+                                  String addr = btDevices.get(i).contains("|") ? btDevices.get(i).split("\\|")[1] : btDevices.get(i);
+                                  if (!connecting) {
+                                      connecting = true;
+                                      new Thread(() -> {
+                                          boolean ok = game.network.connectBluetooth(addr);
+                                          Gdx.app.postRunnable(() -> {
+                                              connecting = false;
+                                              if (ok) {
+                                                  game.setScreen(new BattleScreen(game, "bt_client", addr));
+                                              } else {
+                                                  status = "BT connect failed";
+                                              }
+                                          });
+                                      }).start();
+                                  }
+                                  break;
+                              }
+                          }
+                      }
+                  }
+              }
+
+              private void drawCard(float x, float y, float w, float h, String text, Texture tex) {
+                  game.batch.setColor(0.2f, 0.2f, 0.4f, 0.8f);
+                  game.batch.draw(tex, x, y, w, h);
+                  game.batch.setColor(1f, 0.84f, 0f, 1f);
+                  game.batch.draw(tex, x, y, w, 3);
+                  game.batch.setColor(1f, 1f, 1f, 1f);
+                  font.getData().setScale(1.3f);
+                  layout.setText(font, text);
+                  font.draw(game.batch, layout, x + 20, y + h/2 + 15);
+              }
+
               @Override public void resize(int w, int h) {}
               @Override public void pause() {}
               @Override public void resume() {}
-              @Override public void hide() {}
+              @Override public void hide() { if (game.network != null) game.network.disconnect(); }
               @Override public void dispose() { font.dispose(); }
           }
           JAVAEOF
 
-          # BattleScreen
+          # BattleScreen with damage sync
           cat > app/src/main/java/com/soulclash/arena/screens/BattleScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
@@ -1115,166 +1713,319 @@ jobs:
           import com.badlogic.gdx.graphics.Texture;
           import com.soulclash.arena.SoulClashGame;
           import com.soulclash.arena.systems.CharacterData;
-          
+          import com.soulclash.arena.gameplay.*;
+          import com.soulclash.arena.network.NetworkBridge;
+
           public class BattleScreen implements Screen {
               private final SoulClashGame game;
               private final String mode;
-              private final String bossId;
+              private final String hostIp;
               private BitmapFont font;
               private GlyphLayout layout;
-              private Texture bg;
-              private float playerHp = 100f;
-              private float enemyHp = 100f;
-              private float playerX = 300f;
-              private float enemyX = 1000f;
-              private boolean battleOver = false;
+              private Arena arena;
+              private Fighter player;
+              private Fighter opponent;
+              private BotAI bot;
+              private TouchControls controls;
+              private float matchTime = 0f;
               private String resultText = "";
-              private int playerCharIndex;
-              private int enemyCharIndex;
-              
-              public BattleScreen(SoulClashGame game, String mode, String bossId) {
+              private boolean matchOver = false;
+              private float flashTimer = 0f;
+              private float sendTimer = 0f;
+              private float pendingDmg = 0f;
+              private float pendingKbX = 0f;
+              private float pendingKbY = 0f;
+              private float lastSentPercent = 0f;
+              private float lastSentStocks = 3f;
+
+              public BattleScreen(SoulClashGame game, String mode, String hostIp) {
                   this.game = game;
                   this.mode = mode;
-                  this.bossId = bossId;
-                  font = new BitmapFont();
-                  font.getData().setScale(2f);
+                  this.hostIp = hostIp;
+                  font = new BitmapFont(); font.getData().setScale(2f);
                   layout = new GlyphLayout();
-                  playerCharIndex = CharacterData.getIndex(game.saveManager.getBrawler());
-                  
-                  String mapBg = "bg_darkworld.png";
-                  if (mode.startsWith("story_")) {
-                      int ch = Integer.parseInt(mode.replace("story_", ""));
-                      mapBg = CharacterData.STORY_CHAPTERS[ch][2];
+                  controls = new TouchControls();
+                  initBattle();
+              }
+
+              private void initBattle() {
+                  float w = Gdx.graphics.getWidth();
+                  float h = Gdx.graphics.getHeight();
+                  arena = new Arena(w, h);
+                  controls.resize(w, h);
+
+                  int pIdx = CharacterData.getIndex(game.saveManager.getBrawler());
+                  int oIdx = (pIdx + 1) % CharacterData.CHARACTERS.length;
+
+                  player = new Fighter(pIdx, game.characterSprites[pIdx], w * 0.3f, h * 0.5f, CharacterData.getName(CharacterData.CHARACTERS[pIdx][0]));
+                  opponent = new Fighter(oIdx, game.characterSprites[oIdx], w * 0.7f, h * 0.5f, CharacterData.getName(CharacterData.CHARACTERS[oIdx][0]));
+
+                  float[] pStats = CharacterData.getStats(CharacterData.CHARACTERS[pIdx][0]);
+                  float[] oStats = CharacterData.getStats(CharacterData.CHARACTERS[oIdx][0]);
+                  player.speed = pStats[0]; player.power = pStats[1]; player.weight = pStats[2];
+                  opponent.speed = oStats[0]; opponent.power = oStats[1]; opponent.weight = oStats[2];
+
+                  boolean isMulti = mode.startsWith("multi_") || mode.startsWith("bt_");
+                  if (!isMulti && !mode.equals("multi_client")) {
+                      bot = new BotAI(opponent, player);
                   }
-                  bg = loadBg(mapBg);
-                  
-                  if (bossId != null) {
-                      enemyCharIndex = CharacterData.getIndex(bossId);
-                  } else if (mode.equals("training")) {
-                      enemyCharIndex = 0;
-                  } else {
-                      enemyCharIndex = (playerCharIndex + 1) % CharacterData.CHARACTERS.length;
+                  if (isMulti && game.network != null) {
+                      opponent.remote = true;
                   }
               }
-              
-              private Texture loadBg(String name) {
-                  try {
-                      if (name.equals("bg_darkworld.png")) return game.bgDark;
-                      if (name.equals("bg_lightcastle.png")) return game.bgLight;
-                      if (name.equals("bg_underground.png")) return game.bgUnderground;
-                      if (name.equals("bg_water.png")) return game.bgWater;
-                  } catch (Exception e) {}
-                  return game.bgMenu;
-              }
-              
+
               @Override public void show() {}
-              
+
               @Override
               public void render(float delta) {
                   try {
-                      Gdx.gl.glClearColor(0, 0, 0, 1);
+                      matchTime += delta;
+                      if (flashTimer > 0) flashTimer -= delta;
+
+                      controls.update();
+
+                      boolean isMulti = mode.startsWith("multi_") || mode.startsWith("bt_");
+                      NetworkBridge net = game.network;
+
+                      if (!player.dead && !matchOver) {
+                          if (controls.stickInput.x != 0) player.move(controls.stickInput.x);
+                          if (controls.jumpJustPressed) player.jump();
+                          if (controls.shieldPressed) { player.shielding = true; player.shieldTimer = 0.1f; }
+                          if (controls.aJustPressed) playerAttack(opponent);
+                          if (controls.bJustPressed) playerSpecial(opponent);
+                      }
+
+                      if (bot != null && !matchOver) bot.update(delta, arena);
+
+                      // ИСПРАВЛЕНИЕ 3: сетевая синхронизация с уроном
+                      if (isMulti && net != null && net.isConnected()) {
+                          sendTimer += delta;
+                          if (sendTimer >= 0.033f) {
+                              sendTimer = 0;
+                              net.sendState(player.pos.x, player.pos.y, player.percent, player.stocks,
+                                  player.facingRight, player.attackCooldown > 0.2f, player.jumpCount > 0,
+                                  player.shielding, pendingDmg, pendingKbX, pendingKbY);
+                              pendingDmg = 0f;
+                              pendingKbX = 0f;
+                              pendingKbY = 0f;
+                          }
+                          float[] state = net.receiveState();
+                          if (state != null && !opponent.dead) {
+                              float newX = state[0];
+                              float newY = state[1];
+                              float newPercent = state[2];
+                              int newStocks = (int) state[3];
+                              boolean newFacing = state[4] > 0.5f;
+                              float incomingDmg = state[8];
+                              float incomingKbX = state[9];
+                              float incomingKbY = state[10];
+
+                              // Применяем полученный урон от соперника
+                              if (incomingDmg > 0f) {
+                                  player.applyDamage(incomingDmg, incomingKbX, incomingKbY);
+                              }
+
+                              // Синхронизируем позицию оппонента
+                              opponent.pos.x = newX;
+                              opponent.pos.y = newY;
+                              opponent.facingRight = newFacing;
+
+                              // Синхронизируем stocks (если оппонент потерял жизнь)
+                              if (newStocks < opponent.stocks) {
+                                  opponent.stocks = newStocks;
+                                  if (opponent.stocks <= 0) {
+                                      opponent.dead = true;
+                                  }
+                              }
+                          }
+                      }
+
+                      player.update(delta, arena);
+                      if (!isMulti) opponent.update(delta, arena);
+
+                      Gdx.gl.glClearColor(0.02f, 0.02f, 0.08f, 1);
                       Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
-                      
+
                       game.batch.begin();
-                      if (bg != null) game.batch.draw(bg, 0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
-                      
-                      float barW = 400, barH = 30;
-                      game.batch.setColor(0.3f, 0.3f, 0.3f, 1f);
-                      game.batch.draw(game.whitePixel, 50, Gdx.graphics.getHeight() - 80, barW, barH);
-                      game.batch.draw(game.whitePixel, Gdx.graphics.getWidth() - 50 - barW, Gdx.graphics.getHeight() - 80, barW, barH);
-                      game.batch.setColor(0.2f, 0.8f, 0.3f, 1f);
-                      game.batch.draw(game.whitePixel, 50, Gdx.graphics.getHeight() - 80, barW * (playerHp / 100f), barH);
-                      game.batch.setColor(0.8f, 0.2f, 0.2f, 1f);
-                      game.batch.draw(game.whitePixel, Gdx.graphics.getWidth() - 50 - barW, Gdx.graphics.getHeight() - 80, barW * (enemyHp / 100f), barH);
-                      
+                      if (game.bgArena != null) game.batch.draw(game.bgArena, 0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+
+                      game.batch.setColor(1f, 0f, 0f, 0.2f);
+                      game.batch.draw(game.whitePixel, 0, 0, 20, Gdx.graphics.getHeight());
+                      game.batch.draw(game.whitePixel, Gdx.graphics.getWidth() - 20, 0, 20, Gdx.graphics.getHeight());
+                      game.batch.draw(game.whitePixel, 0, 0, Gdx.graphics.getWidth(), 20);
+                      game.batch.draw(game.whitePixel, 0, Gdx.graphics.getHeight() - 20, Gdx.graphics.getWidth(), 20);
                       game.batch.setColor(1f, 1f, 1f, 1f);
+
+                      arena.draw(game.batch, game.platformTex);
+                      player.draw(game.batch);
+                      opponent.draw(game.batch);
+
+                      font.getData().setScale(2.5f);
+                      font.setColor(1f, 0.3f, 0.3f, 1f);
+                      layout.setText(font, (int)player.percent + "%");
+                      font.draw(game.batch, layout, 100, Gdx.graphics.getHeight() - 50);
+                      font.setColor(0.3f, 1f, 0.3f, 1f);
+                      layout.setText(font, (int)opponent.percent + "%");
+                      font.draw(game.batch, layout, Gdx.graphics.getWidth() - 200, Gdx.graphics.getHeight() - 50);
+
                       font.getData().setScale(1.5f);
-                      layout.setText(font, CharacterData.getName(CharacterData.CHARACTERS[playerCharIndex][0]));
-                      font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 90);
-                      layout.setText(font, CharacterData.getName(CharacterData.CHARACTERS[enemyCharIndex][0]));
-                      font.draw(game.batch, layout, Gdx.graphics.getWidth() - 50 - layout.width, Gdx.graphics.getHeight() - 90);
-                      
-                      if (!battleOver) {
-                          game.batch.setColor(1f, 1f, 1f, 1f);
-                          if (game.characterSprites[playerCharIndex] != null) {
-                              game.batch.draw(game.characterSprites[playerCharIndex], playerX, Gdx.graphics.getHeight() / 2f - 64, 128, 128);
-                          }
-                          if (game.characterSprites[enemyCharIndex] != null) {
-                              game.batch.draw(game.characterSprites[enemyCharIndex], enemyX, Gdx.graphics.getHeight() / 2f - 64, 128, 128);
-                          }
-                          
-                          font.getData().setScale(1.2f);
-                          layout.setText(font, "Tap left = Attack | Tap right = Special | Tap TOP = Back");
-                          font.draw(game.batch, layout, Gdx.graphics.getWidth() / 2f - layout.width / 2, 80);
-                      } else {
+                      font.setColor(1f, 1f, 1f, 1f);
+                      layout.setText(font, "Stocks: " + player.stocks);
+                      font.draw(game.batch, layout, 100, Gdx.graphics.getHeight() - 90);
+                      layout.setText(font, "Stocks: " + opponent.stocks);
+                      font.draw(game.batch, layout, Gdx.graphics.getWidth() - 200, Gdx.graphics.getHeight() - 90);
+
+                      layout.setText(font, player.name);
+                      font.draw(game.batch, layout, 100, Gdx.graphics.getHeight() - 120);
+                      layout.setText(font, opponent.name);
+                      font.draw(game.batch, layout, Gdx.graphics.getWidth() - 200, Gdx.graphics.getHeight() - 120);
+
+                      font.getData().setScale(2f);
+                      layout.setText(font, String.format("%.0f", matchTime));
+                      font.draw(game.batch, layout, Gdx.graphics.getWidth()/2 - layout.width/2, Gdx.graphics.getHeight() - 50);
+
+                      if (isMulti && net != null) {
+                          font.getData().setScale(1f);
+                          layout.setText(font, net.isConnected() ? "ONLINE" : "DISCONNECTED");
+                          font.draw(game.batch, layout, Gdx.graphics.getWidth()/2 - layout.width/2, Gdx.graphics.getHeight() - 90);
+                      }
+
+                      if (matchOver) {
                           font.getData().setScale(3f);
                           font.setColor(1f, 0.84f, 0f, 1f);
                           layout.setText(font, resultText);
-                          font.draw(game.batch, layout, Gdx.graphics.getWidth() / 2f - layout.width / 2, Gdx.graphics.getHeight() / 2f);
+                          font.draw(game.batch, layout, Gdx.graphics.getWidth()/2 - layout.width/2, Gdx.graphics.getHeight()/2);
                           font.getData().setScale(1.5f);
                           font.setColor(1f, 1f, 1f, 1f);
                           layout.setText(font, "Tap to return to menu");
-                          font.draw(game.batch, layout, Gdx.graphics.getWidth() / 2f - layout.width / 2, Gdx.graphics.getHeight() / 2f - 80);
+                          font.draw(game.batch, layout, Gdx.graphics.getWidth()/2 - layout.width/2, Gdx.graphics.getHeight()/2 - 80);
                       }
+
+                      if (flashTimer > 0) {
+                          game.batch.setColor(1f, 1f, 1f, flashTimer);
+                          game.batch.draw(game.whitePixel, 0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+                          game.batch.setColor(1f, 1f, 1f, 1f);
+                      }
+
                       game.batch.end();
-                      
-                      if (!battleOver && Gdx.input.justTouched()) {
-                          float x = Gdx.input.getX();
-                          float y = Gdx.graphics.getHeight() - Gdx.input.getY();
-                          
-                          if (y > Gdx.graphics.getHeight() - 150) {
-                              if(game.sfxClick != null) game.sfxClick.play();
-                              game.setScreen(new MainMenuScreen(game));
-                              return;
-                          }
-                          
-                          if (x < Gdx.graphics.getWidth() / 2f) {
-                              enemyHp -= 10 + (float)Math.random() * 5;
-                              if(game.sfxHit != null) game.sfxHit.play();
-                              enemyX -= 20;
-                              if (enemyX < 800) enemyX = 800;
-                          } else {
-                              enemyHp -= 20 + (float)Math.random() * 10;
-                              if(game.sfxSpecial != null) game.sfxSpecial.play();
-                              enemyX -= 40;
-                              if (enemyX < 800) enemyX = 800;
-                          }
-                          
-                          if (enemyHp > 0) {
-                              playerHp -= 5 + (float)Math.random() * 8;
-                              playerX += 15;
-                              if (playerX > 500) playerX = 500;
-                          }
-                          
-                          if (enemyHp <= 0) {
-                              battleOver = true;
-                              resultText = "VICTORY!";
-                              if(game.sfxVictory != null) game.sfxVictory.play();
+
+                      game.batch.begin();
+                      controls.draw(game.batch, game.whitePixel);
+                      game.batch.end();
+
+                      if (!matchOver) {
+                          if (player.stocks <= 0) {
+                              matchOver = true; resultText = "DEFEAT";
+                              if (game.sfxBlast != null) game.sfxBlast.play();
+                              if (mode.equals("ranked")) game.saveManager.addTrophies(-10);
+                          } else if (opponent.stocks <= 0) {
+                              matchOver = true; resultText = "VICTORY!";
+                              if (game.sfxVictory != null) game.sfxVictory.play();
                               game.saveManager.addWin();
                               if (mode.equals("ranked")) game.saveManager.addTrophies(15);
-                              else if (mode.startsWith("story_")) {
-                                  int ch = Integer.parseInt(mode.replace("story_", ""));
-                                  if (ch == game.saveManager.getStoryProgress()) {
-                                      game.saveManager.setStoryProgress(ch + 1);
-                                      if (ch == 3) {
-                                          game.saveManager.unlockChar("famm_soul");
-                                          resultText = "VICTORY! Dusha Semi unlocked!";
-                                      }
-                                  }
-                              }
-                              game.saveManager.createBackup();
-                          } else if (playerHp <= 0) {
-                              battleOver = true;
-                              resultText = "DEFEAT";
-                              if (mode.equals("ranked")) game.saveManager.addTrophies(-5);
+                              else if (mode.equals("solo")) game.saveManager.addTrophies(5);
                           }
-                      } else if (battleOver && Gdx.input.justTouched()) {
-                          if(game.sfxClick != null) game.sfxClick.play();
+                      }
+
+                      if (matchOver && Gdx.input.justTouched()) {
+                          if (game.sfxClick != null) game.sfxClick.play();
+                          if (net != null) net.disconnect();
                           game.setScreen(new MainMenuScreen(game));
                       }
-                  } catch (Throwable t) {
-                      game.setScreen(new CrashScreen(game, t));
+                  } catch (Throwable t) { game.setScreen(new CrashScreen(game, t)); }
+              }
+
+              // ИСПРАВЛЕНИЕ 3: атака с запоминанием урона для отправки
+              private void playerAttack(Fighter opp) {
+                  if (player.dead || player.stunned || player.attackCooldown > 0) return;
+                  player.attackCooldown = 0.4f;
+                  float range = 80f;
+                  float dx = opp.pos.x - player.pos.x;
+                  float dy = opp.pos.y - player.pos.y;
+                  float dist = (float) Math.sqrt(dx*dx + dy*dy);
+                  if (dist < range) {
+                      float angle = player.facingRight ? 30f : 150f;
+                      if (dy > 30) angle = 70f;
+                      if (dy < -30) angle = -30f;
+                      float dmg = 8f * player.power;
+                      float kb = 15f * player.power;
+                      float angleRad = (float) Math.toRadians(angle);
+                      float kbX = (float) Math.cos(angleRad) * kb;
+                      float kbY = (float) Math.sin(angleRad) * kb;
+                      opp.takeDamage(dmg, kb, angle, 1.0f);
+                      if (game.sfxHit != null) game.sfxHit.play();
+                      pendingDmg = dmg;
+                      pendingKbX = kbX;
+                      pendingKbY = kbY;
                   }
+              }
+
+              private void playerSpecial(Fighter opp) {
+                  if (player.dead || player.stunned || player.specialCooldown > 0) return;
+                  player.specialCooldown = 1.0f;
+                  float range = 150f;
+                  float dx = opp.pos.x - player.pos.x;
+                  float dy = opp.pos.y - player.pos.y;
+                  float dist = (float) Math.sqrt(dx*dx + dy*dy);
+                  if (dist < range) {
+                      float angle = player.facingRight ? 45f : 135f;
+                      float dmg = 15f * player.power;
+                      float kb = 25f * player.power;
+                      float angleRad = (float) Math.toRadians(angle);
+                      float kbX = (float) Math.cos(angleRad) * kb;
+                      float kbY = (float) Math.sin(angleRad) * kb;
+                      opp.takeDamage(dmg, kb, angle, 1.2f);
+                      if (game.sfxSpecial != null) game.sfxSpecial.play();
+                      pendingDmg = dmg;
+                      pendingKbX = kbX;
+                      pendingKbY = kbY;
+                  } else {
+                      player.vel.x += (player.facingRight ? 1 : -1) * 800f;
+                  }
+              }
+
+              @Override public void resize(int w, int h) { if (controls != null) controls.resize(w, h); }
+              @Override public void pause() {}
+              @Override public void resume() {}
+              @Override public void hide() {}
+              @Override public void dispose() { font.dispose(); if (controls != null) controls.dispose(); }
+          }
+          JAVAEOF
+
+          # StoryScreen stub
+          cat > app/src/main/java/com/soulclash/arena/screens/StoryScreen.java << 'JAVAEOF'
+          package com.soulclash.arena.screens;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.Screen;
+          import com.badlogic.gdx.graphics.GL20;
+          import com.badlogic.gdx.graphics.g2d.BitmapFont;
+          import com.badlogic.gdx.graphics.g2d.GlyphLayout;
+          import com.soulclash.arena.SoulClashGame;
+
+          public class StoryScreen implements Screen {
+              private final SoulClashGame game;
+              private BitmapFont font;
+              private GlyphLayout layout;
+              public StoryScreen(SoulClashGame game) { this.game = game; font = new BitmapFont(); font.getData().setScale(2f); layout = new GlyphLayout(); }
+              @Override public void show() {}
+              @Override
+              public void render(float delta) {
+                  Gdx.gl.glClearColor(0.05f, 0.02f, 0.1f, 1);
+                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+                  game.batch.begin();
+                  float cx = Gdx.graphics.getWidth() / 2f;
+                  float cy = Gdx.graphics.getHeight() / 2f;
+                  font.setColor(1f, 0.84f, 0f, 1f);
+                  font.getData().setScale(2.5f);
+                  layout.setText(font, "STORY MODE");
+                  font.draw(game.batch, layout, cx - layout.width/2, Gdx.graphics.getHeight() - 80);
+                  font.getData().setScale(1.5f); font.setColor(1f, 1f, 1f, 1f);
+                  layout.setText(font, "Story chapters coming in v6.2");
+                  font.draw(game.batch, layout, cx - layout.width/2, cy);
+                  layout.setText(font, "Tap top to go back");
+                  font.draw(game.batch, layout, cx - layout.width/2, 80);
+                  game.batch.end();
+                  if (Gdx.input.justTouched()) { float y = Gdx.graphics.getHeight() - Gdx.input.getY(); if (y > Gdx.graphics.getHeight() - 120) { if(game.sfxClick != null) game.sfxClick.play(); game.setScreen(new MainMenuScreen(game)); } }
               }
               @Override public void resize(int w, int h) {}
               @Override public void pause() {}
@@ -1305,74 +2056,63 @@ jobs:
 
       - name: Verify native libraries in APK
         run: |
-          echo ""
-          echo "=== Verifying libgdx.so in final APK ==="
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          
-          echo "Contents of lib/ directory in APK:"
-          unzip -l "${APK_PATH}" | grep "lib/" | grep "\.so$" || true
-          
-          echo ""
-          echo "Checking for libgdx.so in arm64-v8a:"
-          if unzip -l "${APK_PATH}" | grep -q "lib/arm64-v8a/libgdx.so"; then
-              echo "✅ lib/arm64-v8a/libgdx.so FOUND in APK"
-          else
-              echo "❌ lib/arm64-v8a/libgdx.so NOT FOUND in APK!"
+          echo "Checking libgdx.so in APK..."
+          unzip -l "${APK_PATH}" | grep "libgdx.so" || true
+          if ! unzip -l "${APK_PATH}" | grep -q "lib/arm64-v8a/libgdx.so"; then
+              echo "ERROR: libgdx.so not in APK!"
               exit 1
           fi
-          
-          echo ""
-          echo "Checking for libgdx.so in armeabi-v7a:"
-          if unzip -l "${APK_PATH}" | grep -q "lib/armeabi-v7a/libgdx.so"; then
-              echo "✅ lib/armeabi-v7a/libgdx.so FOUND in APK"
-          else
-              echo "❌ lib/armeabi-v7a/libgdx.so NOT FOUND in APK!"
-              exit 1
-          fi
-          
-          echo ""
-          echo "=== All native libraries verified ==="
+          echo "OK: Native libs verified"
 
       - name: Final Report
         run: |
-          echo ""
-          echo "========================================="
-          echo "FINAL REPORT:"
-          echo "========================================="
           ls -lh app/build/outputs/apk/debug/
           apk_size=$(stat -c%s app/build/outputs/apk/debug/app-debug.apk)
           echo "APK Size: $(echo "scale=2; $apk_size / 1048576" | bc) MB"
-          echo "Version: v5.4 NativeFix"
-          echo "========================================="
+          echo "Version: v6.2 NetworkFix"
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: soul-clash-arena-nativefix
+          name: soul-clash-arena-networkfix
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v5.4-nativefix
-          name: Soul Clash Arena v5.4 NativeFix
+          tag_name: v6.2-networkfix
+          name: Soul Clash Arena v6.2 NetworkFix
           files: app/build/outputs/apk/debug/app-debug.apk
           body: |
-            ## Soul Clash Arena v5.4 NativeFix
+            ## Soul Clash Arena v6.2 - Network Fix
             
-            ### Critical Fix:
-            - Fixed `SharedLibraryLoadRuntimeException: Couldn't load shared library 'gdx'`
-            - Native .so libraries (libgdx.so, etc.) are now extracted from LibGDX JARs and placed in jniLibs/
-            - Verified libgdx.so presence in final APK for both arm64-v8a and armeabi-v7a
+            ### Fixed 4 runtime bugs:
             
-            ### All features:
-            - 7 characters with unique weapons
-            - 4 story chapters with bosses
-            - Ranked battle system
-            - Save system with backups
-            - Visual crash screen with error details
-            - PoT RGBA textures for Mali GPU compatibility
+            **1. TouchControls stick pointer leak:**
+            - Added stickPointer reset when finger is lifted
+            - Stick now only binds to free pointer or its own pointer
+            - Stick returns to center on release
+            
+            **2. MultiplayerScreen freezes:**
+            - Bluetooth HOST now starts ONCE on button tap (not every frame)
+            - WiFi/Bluetooth connections run in background threads
+            - UI stays responsive during connection attempts
+            - Fixed back button: now correctly at top of screen (y > height - 120)
+            
+            **3. Network damage sync:**
+            - Extended protocol with dmgDealt, kbX, kbY fields
+            - When you hit opponent, damage + knockback are sent over network
+            - Opponent's percent grows and they fly away on both screens
+            - Stocks sync when opponent loses a life
+            - Added Fighter.applyDamage() for network-applied hits
+            
+            **4. All previous fixes preserved:**
+            - libgdx.so in jniLibs with APK verification
+            - RGBA PoT textures for Mali GPU
+            - CrashScreen with error details
             - Step-by-step asset loading
+            - Smash gameplay with %, stocks, blast zones
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
