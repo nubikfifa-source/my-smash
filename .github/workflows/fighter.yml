@@ -1,4 +1,4 @@
-name: Build Soul Clash Arena v5.0 "Crimson Dawn"
+name: Build Soul Clash Arena v5.0 Crimson Dawn
 
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
       - name: Install Python Dependencies
         run: pip install Pillow
 
-      - name: Generate Heavy Assets (90MB+)
+      - name: Generate Heavy Assets
         run: |
           mkdir -p app/src/main/assets
           python3 << 'PYTHONEOF'
@@ -70,9 +70,8 @@ jobs:
               img = img.filter(ImageFilter.GaussianBlur(radius=2))
               path = os.path.join(ASSETS, filename)
               img.save(path, "PNG", optimize=False, compress_level=1)
-              print(f"✅ {filename}: {os.path.getsize(path) / 1024 / 1024:.2f} MB")
+              print(f"OK {filename}: {os.path.getsize(path) / 1024 / 1024:.2f} MB")
 
-          # Фоны для разных карт
           create_bg("bg_menu.png", 1920, 1080, (20, 10, 60), (80, 20, 120))
           create_bg("bg_darkworld.png", 1920, 1080, (10, 0, 30), (40, 0, 80))
           create_bg("bg_lightcastle.png", 1920, 1080, (200, 180, 100), (255, 220, 150))
@@ -90,7 +89,7 @@ jobs:
               draw.rectangle([0, 0, w-1, h-1], outline=(255, 255, 255), width=5)
               path = os.path.join(ASSETS, filename)
               img.save(path, "PNG", optimize=False, compress_level=1)
-              print(f"✅ {filename}: {os.path.getsize(path) / 1024:.2f} KB")
+              print(f"OK {filename}: {os.path.getsize(path) / 1024:.2f} KB")
 
           create_button("btn_play.png", 600, 150, (220, 50, 50), (150, 20, 20))
           create_button("btn_story.png", 600, 150, (100, 50, 200), (50, 20, 150))
@@ -111,35 +110,34 @@ jobs:
                   sample = int(32767 * volume * val)
                   wav.writeframes(struct.pack('<hh', sample, sample))
               wav.close()
-              print(f"✅ {filename}: {os.path.getsize(path) / 1024:.2f} KB")
+              print(f"OK {filename}: {os.path.getsize(path) / 1024:.2f} KB")
 
           create_wav("sfx_click.wav", 880, 0.2, 0.6)
           create_wav("sfx_hit.wav", 200, 0.15, 0.8)
           create_wav("sfx_victory.wav", 523, 1.0, 0.7)
           create_wav("sfx_special.wav", 440, 0.5, 0.7)
 
-          print("📦 Генерация heavy_asset_bank.dat (90 MB)...")
+          print("Generating heavy_asset_bank.dat (90 MB)...")
           dat_path = os.path.join(ASSETS, "heavy_asset_bank.dat")
           with open(dat_path, "wb") as f:
               chunk = bytes([ (i * 7 + 13) % 256 for i in range(1024 * 1024) ])
               for _ in range(90):
                   f.write(chunk)
-          print(f"✅ heavy_asset_bank.dat: {os.path.getsize(dat_path) / 1024 / 1024:.2f} MB")
+          print(f"OK heavy_asset_bank.dat: {os.path.getsize(dat_path) / 1024 / 1024:.2f} MB")
 
           total = sum(os.path.getsize(os.path.join(ASSETS, f)) for f in os.listdir(ASSETS))
-          print(f"\n📦 ОБЩИЙ РАЗМЕР ASSETS: {total / 1024 / 1024:.2f} MB")
+          print(f"TOTAL ASSETS: {total / 1024 / 1024:.2f} MB")
           PYTHONEOF
 
       - name: Generate Project Structure
         run: |
           rm -rf build gradle settings.gradle build.gradle gradle.properties
-          mkdir -p app/src/main/java/com/soulclash/arena/{screens,systems,battle}
+          mkdir -p app/src/main/java/com/soulclash/arena/{screens,systems}
           mkdir -p app/src/main/res/mipmap-anydpi-v26
           mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/values
           mkdir -p gradle/wrapper
           
-          # НОВАЯ ИКОНКА (меч и щит)
           cat > app/src/main/res/values/colors.xml << 'EOF'
           <resources><color name="ic_launcher_background">#0F0F23</color></resources>
           EOF
@@ -212,8 +210,7 @@ jobs:
           </manifest>
           EOF
 
-          # === JAVA КОД ===
-          
+          # AndroidLauncher
           cat > app/src/main/java/com/soulclash/arena/AndroidLauncher.java << 'JAVAEOF'
           package com.soulclash.arena;
           import android.os.Bundle;
@@ -243,110 +240,38 @@ jobs:
           }
           JAVAEOF
 
-          cat > app/src/main/java/com/soulclash/arena/systems/SaveManager.java << 'JAVAEOF'
-          package com.soulclash.arena.systems;
-          import com.badlogic.gdx.Gdx;
-          import com.badlogic.gdx.Preferences;
-          import com.badlogic.gdx.files.FileHandle;
-          import java.text.SimpleDateFormat;
-          import java.util.Date;
-          import java.util.Locale;
-          
-          public class SaveManager {
-              private Preferences prefs;
-              private static final String SAVE_NAME = "SoulClashSave";
-              
-              public SaveManager() {
-                  prefs = Gdx.app.getPreferences(SAVE_NAME);
-              }
-              
-              public void createBackup() {
-                  try {
-                      String timestamp = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault()).format(new Date());
-                      FileHandle backup = Gdx.files.external("SoulClashArena/backups/save_" + timestamp + ".bak");
-                      StringBuilder data = new StringBuilder();
-                      data.append("trophies=").append(getTrophies()).append("\n");
-                      data.append("wins=").append(getWins()).append("\n");
-                      data.append("brawler=").append(getBrawler()).append("\n");
-                      data.append("story_progress=").append(getStoryProgress()).append("\n");
-                      data.append("unlocked_chars=").append(getUnlockedChars()).append("\n");
-                      backup.writeString(data.toString(), false);
-                      Gdx.app.log("SAVE", "Backup created: " + timestamp);
-                  } catch (Exception e) {
-                      Gdx.app.error("SAVE", "Backup failed: " + e.getMessage());
-                  }
-              }
-              
-              public int getTrophies() { return prefs.getInteger("trophies", 0); }
-              public void addTrophies(int amount) {
-                  prefs.putInteger("trophies", Math.max(0, getTrophies() + amount));
-                  prefs.flush();
-              }
-              
-              public int getWins() { return prefs.getInteger("wins", 0); }
-              public void addWin() { prefs.putInteger("wins", getWins() + 1); prefs.flush(); }
-              
-              public String getBrawler() { return prefs.getString("brawler", "dark_knight"); }
-              public void setBrawler(String name) { prefs.putString("brawler", name); prefs.flush(); }
-              
-              public int getStoryProgress() { return prefs.getInteger("story_progress", 0); }
-              public void setStoryProgress(int chapter) { prefs.putInteger("story_progress", chapter); prefs.flush(); }
-              
-              public String getUnlockedChars() { return prefs.getString("unlocked_chars", "dark_knight,fierce_warrior,light_prince"); }
-              public void unlockChar(String charId) {
-                  String current = getUnlockedChars();
-                  if (!current.contains(charId)) {
-                      prefs.putString("unlocked_chars", current + "," + charId);
-                      prefs.flush();
-                  }
-              }
-              public boolean isCharUnlocked(String charId) {
-                  return getUnlockedChars().contains(charId);
-              }
-              
-              public String getRank() {
-                  int t = getTrophies();
-                  if (t < 100) return "БРОНЗА III";
-                  if (t < 250) return "БРОНЗА II";
-                  if (t < 500) return "СЕРЕБРО I";
-                  if (t < 1000) return "ЗОЛОТО";
-                  if (t < 2000) return "АЛМАЗ";
-                  return "ЛЕГЕНДА";
-              }
-          }
-          JAVAEOF
-
+          # CharacterData - ЕДИНЫЙ источник данных о персонажах
           cat > app/src/main/java/com/soulclash/arena/systems/CharacterData.java << 'JAVAEOF'
           package com.soulclash.arena.systems;
           
           public class CharacterData {
               public static final String[][] CHARACTERS = {
-                  {"dark_knight", "Тёмный Рыцарь", "Мечник из тёмного мира", "50,50,80", "200,50,50", "sword", "false"},
-                  {"fierce_warrior", "Яростная Воительница", "Сильная и грубая бойчиха", "150,50,80", "255,100,50", "axe", "false"},
-                  {"light_prince", "Светлый Принц", "Принц света с магией", "200,200,255", "255,255,100", "staff", "false"},
-                  {"jester_skeleton", "Скелет-Шутник", "Ленивый, но опасный", "255,255,255", "0,0,0", "magic", "false"},
-                  {"chef_skeleton", "Скелет-Повар", "Высокий и амбициозный", "255,255,255", "255,100,0", "bones", "false"},
-                  {"spider_queen", "Королева-Паук", "Театральная звезда", "200,50,200", "255,200,255", "web", "false"},
-                  {"famm_soul", "Душа Семьи", "Легендарный боец", "255,215,0", "255,50,50", "soul", "true"}
+                  {"dark_knight", "Temny Rytsar", "Mech iz temnogo mira", "50,50,80", "200,50,50", "sword", "false"},
+                  {"fierce_warrior", "Yarostnaya Voina", "Silnaya i grubaya boychiha", "150,50,80", "255,100,50", "axe", "false"},
+                  {"light_prince", "Svetly Printz", "Printz sveta s magiej", "200,200,255", "255,255,100", "staff", "false"},
+                  {"jester_skeleton", "Skelet-Shutnik", "Lenivy no opasny", "255,255,255", "0,0,0", "magic", "false"},
+                  {"chef_skeleton", "Skelet-Povar", "Vysoky i ambitsiozny", "255,255,255", "255,100,0", "bones", "false"},
+                  {"spider_queen", "Koroleva-Pauk", "Teatralnaya zvezda", "200,50,200", "255,200,255", "web", "false"},
+                  {"famm_soul", "Dusha Semi", "Legendarny boets", "255,215,0", "255,50,50", "soul", "true"}
               };
               
               public static final String[][] MAPS = {
-                  {"darkworld", "Тёмный Мир", "bg_darkworld.png"},
-                  {"lightcastle", "Светлый Замок", "bg_lightcastle.png"},
-                  {"underground", "Подземный Лабиринт", "bg_underground.png"},
-                  {"watertemple", "Водяной Храм", "bg_water.png"}
+                  {"darkworld", "Temny Mir", "bg_darkworld.png"},
+                  {"lightcastle", "Svetly Zamok", "bg_lightcastle.png"},
+                  {"underground", "Podzemny Labirint", "bg_underground.png"},
+                  {"watertemple", "Vodyanoy Hram", "bg_water.png"}
               };
               
               public static final String[][] STORY_CHAPTERS = {
-                  {"ch1", "Глава 1: Пробуждение", "darkworld", "jester_skeleton"},
-                  {"ch2", "Глава 2: Встреча", "lightcastle", "chef_skeleton"},
-                  {"ch3", "Глава 3: Испытание", "underground", "spider_queen"},
-                  {"ch4", "Глава 4: Финал", "watertemple", "famm_soul"}
+                  {"ch1", "Glava 1: Probuzhdenie", "bg_darkworld.png", "jester_skeleton"},
+                  {"ch2", "Glava 2: Vstrecha", "bg_lightcastle.png", "chef_skeleton"},
+                  {"ch3", "Glava 3: Ispytanie", "bg_underground.png", "spider_queen"},
+                  {"ch4", "Glava 4: Final", "bg_water.png", "famm_soul"}
               };
               
               public static String getName(String id) {
                   for (String[] c : CHARACTERS) if (c[0].equals(id)) return c[1];
-                  return "Неизвестный";
+                  return "Neizvestny";
               }
               public static String getDesc(String id) {
                   for (String[] c : CHARACTERS) if (c[0].equals(id)) return c[2];
@@ -355,8 +280,8 @@ jobs:
               public static int[] getColor(String id) {
                   for (String[] c : CHARACTERS) {
                       if (c[0].equals(id)) {
-                          String[] parts = c[3].split(",");
-                          return new int[]{Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2])};
+                          String[] p = c[3].split(",");
+                          return new int[]{Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2])};
                       }
                   }
                   return new int[]{128, 128, 128};
@@ -364,8 +289,8 @@ jobs:
               public static int[] getAccent(String id) {
                   for (String[] c : CHARACTERS) {
                       if (c[0].equals(id)) {
-                          String[] parts = c[4].split(",");
-                          return new int[]{Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2])};
+                          String[] p = c[4].split(",");
+                          return new int[]{Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2])};
                       }
                   }
                   return new int[]{255, 255, 255};
@@ -385,6 +310,76 @@ jobs:
           }
           JAVAEOF
 
+          # SaveManager с бекапами
+          cat > app/src/main/java/com/soulclash/arena/systems/SaveManager.java << 'JAVAEOF'
+          package com.soulclash.arena.systems;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.Preferences;
+          import com.badlogic.gdx.files.FileHandle;
+          import java.text.SimpleDateFormat;
+          import java.util.Date;
+          import java.util.Locale;
+          
+          public class SaveManager {
+              private Preferences prefs;
+              private static final String SAVE_NAME = "SoulClashSave";
+              
+              public SaveManager() {
+                  prefs = Gdx.app.getPreferences(SAVE_NAME);
+              }
+              
+              public void createBackup() {
+                  try {
+                      String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault()).format(new Date());
+                      FileHandle backup = Gdx.files.external("SoulClashArena/backups/save_" + ts + ".bak");
+                      StringBuilder data = new StringBuilder();
+                      data.append("trophies=").append(getTrophies()).append("\n");
+                      data.append("wins=").append(getWins()).append("\n");
+                      data.append("brawler=").append(getBrawler()).append("\n");
+                      data.append("story_progress=").append(getStoryProgress()).append("\n");
+                      data.append("unlocked_chars=").append(getUnlockedChars()).append("\n");
+                      backup.writeString(data.toString(), false);
+                      Gdx.app.log("SAVE", "Backup: " + ts);
+                  } catch (Exception e) {
+                      Gdx.app.error("SAVE", "Backup failed: " + e.getMessage());
+                  }
+              }
+              
+              public int getTrophies() { return prefs.getInteger("trophies", 0); }
+              public void addTrophies(int amount) {
+                  prefs.putInteger("trophies", Math.max(0, getTrophies() + amount));
+                  prefs.flush();
+              }
+              public int getWins() { return prefs.getInteger("wins", 0); }
+              public void addWin() { prefs.putInteger("wins", getWins() + 1); prefs.flush(); }
+              public String getBrawler() { return prefs.getString("brawler", "dark_knight"); }
+              public void setBrawler(String name) { prefs.putString("brawler", name); prefs.flush(); }
+              public int getStoryProgress() { return prefs.getInteger("story_progress", 0); }
+              public void setStoryProgress(int chapter) { prefs.putInteger("story_progress", chapter); prefs.flush(); }
+              public String getUnlockedChars() { return prefs.getString("unlocked_chars", "dark_knight,fierce_warrior,light_prince,jester_skeleton,chef_skeleton,spider_queen"); }
+              public void unlockChar(String charId) {
+                  String current = getUnlockedChars();
+                  if (!current.contains(charId)) {
+                      prefs.putString("unlocked_chars", current + "," + charId);
+                      prefs.flush();
+                  }
+              }
+              public boolean isCharUnlocked(String charId) {
+                  return getUnlockedChars().contains(charId);
+              }
+              public String getRank() {
+                  int t = getTrophies();
+                  if (t < 100) return "BRONZA III";
+                  if (t < 250) return "BRONZA II";
+                  if (t < 500) return "SEREBRO I";
+                  if (t < 1000) return "ZOLOTO";
+                  if (t < 2000) return "ALMAZ";
+                  return "LEGENDA";
+              }
+          }
+          JAVAEOF
+
+          # SoulClashGame - главный класс
           cat > app/src/main/java/com/soulclash/arena/SoulClashGame.java << 'JAVAEOF'
           package com.soulclash.arena;
           import com.badlogic.gdx.Game;
@@ -405,7 +400,7 @@ jobs:
               public SaveManager saveManager;
               public Texture[] characterSprites;
               public float loadProgress = 0f;
-              public String loadStatus = "Инициализация...";
+              public String loadStatus = "Initsializatsiya...";
               
               @Override
               public void create() {
@@ -415,18 +410,18 @@ jobs:
               }
               
               public void loadAllAssets() {
-                  loadStatus = "Загрузка меню..."; loadProgress = 0.05f;
+                  loadStatus = "Zagruzka menu..."; loadProgress = 0.05f;
                   bgMenu = loadTexSafe("bg_menu.png", 1920, 1080, 0.1f, 0.1f, 0.2f);
                   loadProgress = 0.1f;
                   
-                  loadStatus = "Загрузка карт...";
+                  loadStatus = "Zagruzka kart...";
                   bgDark = loadTexSafe("bg_darkworld.png", 1920, 1080, 0.05f, 0.0f, 0.15f);
                   bgLight = loadTexSafe("bg_lightcastle.png", 1920, 1080, 0.8f, 0.7f, 0.4f);
                   bgUnderground = loadTexSafe("bg_underground.png", 1920, 1080, 0.15f, 0.1f, 0.05f);
                   bgWater = loadTexSafe("bg_water.png", 1920, 1080, 0.0f, 0.15f, 0.4f);
                   loadProgress = 0.3f;
                   
-                  loadStatus = "Загрузка кнопок...";
+                  loadStatus = "Zagruzka knopok...";
                   btnPlay = loadTexSafe("btn_play.png", 600, 150, 0.8f, 0.2f, 0.2f);
                   btnStory = loadTexSafe("btn_story.png", 600, 150, 0.4f, 0.2f, 0.8f);
                   btnTraining = loadTexSafe("btn_training.png", 600, 150, 0.2f, 0.7f, 0.4f);
@@ -434,21 +429,21 @@ jobs:
                   btnSelect = loadTexSafe("btn_select.png", 600, 150, 0.8f, 0.6f, 0.2f);
                   loadProgress = 0.5f;
                   
-                  loadStatus = "Загрузка звуков...";
+                  loadStatus = "Zagruzka zvukov...";
                   sfxClick = loadSoundSafe("sfx_click.wav");
                   sfxHit = loadSoundSafe("sfx_hit.wav");
                   sfxVictory = loadSoundSafe("sfx_victory.wav");
                   sfxSpecial = loadSoundSafe("sfx_special.wav");
                   loadProgress = 0.65f;
                   
-                  loadStatus = "Генерация 7 персонажей...";
+                  loadStatus = "Generatsiya 7 personazhey...";
                   generateAllCharacters();
                   loadProgress = 0.85f;
                   
-                  loadStatus = "Проверка данных...";
+                  loadStatus = "Proverka dannyh...";
                   try { Gdx.files.internal("heavy_asset_bank.dat").readBytes(); } catch (Exception e) {}
                   loadProgress = 1.0f;
-                  loadStatus = "Готово!";
+                  loadStatus = "Gotovo!";
               }
               
               private void generateAllCharacters() {
@@ -467,24 +462,18 @@ jobs:
                   float r = color[0]/255f, g = color[1]/255f, b = color[2]/255f;
                   float ar = accent[0]/255f, ag = accent[1]/255f, ab = accent[2]/255f;
                   
-                  // Тело
                   pm.setColor(r, g, b, 1f);
                   pm.fillRectangle(48, 40, 32, 48);
-                  // Голова
                   pm.fillRectangle(56, 20, 16, 20);
-                  // Глаза
                   pm.setColor(1f, 1f, 1f, 1f);
                   pm.fillRectangle(60, 25, 3, 3);
                   pm.fillRectangle(66, 25, 3, 3);
-                  // Акцент
                   pm.setColor(ar, ag, ab, 1f);
                   pm.fillRectangle(48, 60, 32, 5);
-                  // Ноги
                   pm.setColor(r, g, b, 1f);
                   pm.fillRectangle(52, 88, 8, 20);
                   pm.fillRectangle(68, 88, 8, 20);
                   
-                  // Оружие по типу
                   pm.setColor(0.8f, 0.8f, 0.8f, 1f);
                   if (weapon.equals("sword")) {
                       pm.fillRectangle(82, 50, 3, 40);
@@ -526,7 +515,6 @@ jobs:
                       pm.fillCircle(85, 60, 3);
                   }
                   
-                  // Рамка (золотая для легендарных)
                   if (isLegendary) {
                       pm.setColor(1f, 0.84f, 0f, 1f);
                       pm.drawRectangle(0, 0, 127, 127);
@@ -590,6 +578,7 @@ jobs:
           }
           JAVAEOF
 
+          # LoadingScreen
           cat > app/src/main/java/com/soulclash/arena/screens/LoadingScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
@@ -631,7 +620,7 @@ jobs:
                   
                   font.getData().setScale(1.5f);
                   font.setColor(1f, 1f, 1f, 1f);
-                  layout.setText(font, "v5.0 \"Crimson Dawn\"");
+                  layout.setText(font, "v5.0 Crimson Dawn");
                   font.draw(game.batch, layout, cx - layout.width/2, cy + 150);
                   
                   font.getData().setScale(2f);
@@ -662,6 +651,7 @@ jobs:
           }
           JAVAEOF
 
+          # MainMenuScreen
           cat > app/src/main/java/com/soulclash/arena/screens/MainMenuScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
@@ -703,23 +693,23 @@ jobs:
                   game.batch.draw(game.btnSelect, cx - 300, cy - 360, 600, 120);
                   
                   font.setColor(1f, 1f, 1f, 1f);
-                  layout.setText(font, "БЫСТРЫЙ БОЙ");
+                  layout.setText(font, "BYSTRY BOY");
                   font.draw(game.batch, layout, cx - layout.width/2, cy + 260);
-                  layout.setText(font, "СТОРИ-МОД");
+                  layout.setText(font, "STORI-MOD");
                   font.draw(game.batch, layout, cx - layout.width/2, cy + 120);
-                  layout.setText(font, "ТРЕНИРОВКА");
+                  layout.setText(font, "TRENIROVKA");
                   font.draw(game.batch, layout, cx - layout.width/2, cy - 20);
-                  layout.setText(font, "РАНГОВЫЙ БОЙ");
+                  layout.setText(font, "RANGOVY BOY");
                   font.draw(game.batch, layout, cx - layout.width/2, cy - 160);
-                  layout.setText(font, "ВЫБОР БОЙЦА");
+                  layout.setText(font, "VYBOR BOYTSА");
                   font.draw(game.batch, layout, cx - layout.width/2, cy - 300);
                   
                   font.getData().setScale(1.3f);
-                  layout.setText(font, "Кубки: " + game.saveManager.getTrophies() + " | Ранг: " + game.saveManager.getRank());
+                  layout.setText(font, "Kubki: " + game.saveManager.getTrophies() + " | Rang: " + game.saveManager.getRank());
                   font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 80);
-                  layout.setText(font, "Победы: " + game.saveManager.getWins());
+                  layout.setText(font, "Pobedy: " + game.saveManager.getWins());
                   font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 130);
-                  layout.setText(font, "Сюжет: Глава " + (game.saveManager.getStoryProgress() + 1) + "/4");
+                  layout.setText(font, "Syuzhet: Glava " + (game.saveManager.getStoryProgress() + 1) + "/4");
                   font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 180);
                   
                   game.batch.end();
@@ -752,6 +742,7 @@ jobs:
           }
           JAVAEOF
 
+          # CharacterSelectScreen - ИСПРАВЛЕННАЯ ВЕРСИЯ
           cat > app/src/main/java/com/soulclash/arena/screens/CharacterSelectScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
@@ -789,7 +780,7 @@ jobs:
                   
                   font.setColor(1f, 0.84f, 0f, 1f);
                   font.getData().setScale(2.5f);
-                  layout.setText(font, "ВЫБОР БОЙЦА");
+                  layout.setText(font, "VYBOR BOYTSА");
                   font.draw(game.batch, layout, cx - layout.width/2, Gdx.graphics.getHeight() - 80);
                   
                   float startX = cx - 384;
@@ -806,13 +797,14 @@ jobs:
                       
                       font.getData().setScale(1.3f);
                       font.setColor(1f, 1f, 1f, 1f);
-                      String name = unlocked ? CharacterData.NAMES[i] : "???";
+                      // ИСПРАВЛЕНО: используем метод getName вместо несуществующего NAMES
+                      String name = unlocked ? CharacterData.getName(CharacterData.CHARACTERS[i][0]) : "???";
                       layout.setText(font, name);
                       font.draw(game.batch, layout, x + 64 - layout.width/2, y - 30);
                       
                       if (!unlocked) {
                           font.getData().setScale(1f);
-                          layout.setText(font, "ЗАКРЫТ");
+                          layout.setText(font, "ZAKRYT");
                           font.draw(game.batch, layout, x + 64 - layout.width/2, y + 64);
                       }
                   }
@@ -824,7 +816,7 @@ jobs:
                       font.draw(game.batch, layout, cx - layout.width/2, 150);
                   }
                   
-                  layout.setText(font, "Тап по персонажу | Назад: тап сверху");
+                  layout.setText(font, "Tap po personazhu | Nazad: tap sverhu");
                   font.draw(game.batch, layout, cx - layout.width/2, 80);
                   game.batch.end();
                   
@@ -858,6 +850,7 @@ jobs:
           }
           JAVAEOF
 
+          # StoryScreen
           cat > app/src/main/java/com/soulclash/arena/screens/StoryScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
@@ -893,7 +886,7 @@ jobs:
                   
                   font.setColor(1f, 0.84f, 0f, 1f);
                   font.getData().setScale(2.5f);
-                  layout.setText(font, "СТОРИ-МОД");
+                  layout.setText(font, "STORI-MOD");
                   font.draw(game.batch, layout, cx - layout.width/2, Gdx.graphics.getHeight() - 80);
                   
                   font.getData().setScale(1.8f);
@@ -910,7 +903,7 @@ jobs:
                       game.batch.draw(game.btnPlay, cx - 400, y - 50, 800, 100);
                       
                       font.setColor(0f, 0f, 0f, 1f);
-                      String text = ch[1] + (completed ? " ✓" : current ? " ◄" : " 🔒");
+                      String text = ch[1] + (completed ? " OK" : current ? " <<<<" : " LOCK");
                       layout.setText(font, text);
                       font.draw(game.batch, layout, cx - layout.width/2, y);
                   }
@@ -918,12 +911,12 @@ jobs:
                   game.batch.setColor(1f, 1f, 1f, 1f);
                   font.getData().setScale(1.3f);
                   String reward = game.saveManager.getStoryProgress() >= 4 ? 
-                      "🏆 НАГРАДА ПОЛУЧЕНА: Душа Семьи!" : 
-                      "Пройди все 4 главы, чтобы разблокировать Душу Семьи!";
+                      "NAGRADA: Dusha Semi razblokirovana!" : 
+                      "Proydi vse 4 glavy dlya Dushi Semi!";
                   layout.setText(font, reward);
                   font.draw(game.batch, layout, cx - layout.width/2, 100);
                   
-                  layout.setText(font, "Тап по главе | Назад: тап сверху");
+                  layout.setText(font, "Tap po glave | Nazad: tap sverhu");
                   font.draw(game.batch, layout, cx - layout.width/2, 50);
                   game.batch.end();
                   
@@ -955,6 +948,7 @@ jobs:
           }
           JAVAEOF
 
+          # BattleScreen
           cat > app/src/main/java/com/soulclash/arena/screens/BattleScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
@@ -991,7 +985,6 @@ jobs:
                   layout = new GlyphLayout();
                   playerCharIndex = CharacterData.getIndex(game.saveManager.getBrawler());
                   
-                  // Выбор карты
                   String mapBg = "bg_darkworld.png";
                   if (mode.startsWith("story_")) {
                       int ch = Integer.parseInt(mode.replace("story_", ""));
@@ -999,7 +992,6 @@ jobs:
                   }
                   bg = loadBg(mapBg);
                   
-                  // Выбор врага
                   if (bossId != null) {
                       enemyCharIndex = CharacterData.getIndex(bossId);
                   } else if (mode.equals("training")) {
@@ -1029,7 +1021,6 @@ jobs:
                   game.batch.begin();
                   game.batch.draw(bg, 0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
                   
-                  // Полоски здоровья
                   float barW = 400, barH = 30;
                   game.batch.setColor(0.3f, 0.3f, 0.3f, 1f);
                   game.batch.draw(game.btnPlay, 50, Gdx.graphics.getHeight() - 80, barW, barH);
@@ -1039,7 +1030,6 @@ jobs:
                   game.batch.setColor(0.8f, 0.2f, 0.2f, 1f);
                   game.batch.draw(game.btnPlay, Gdx.graphics.getWidth() - 50 - barW, Gdx.graphics.getHeight() - 80, barW * (enemyHp / 100f), barH);
                   
-                  // Имена
                   game.batch.setColor(1f, 1f, 1f, 1f);
                   font.getData().setScale(1.5f);
                   layout.setText(font, CharacterData.getName(CharacterData.CHARACTERS[playerCharIndex][0]));
@@ -1047,15 +1037,13 @@ jobs:
                   layout.setText(font, CharacterData.getName(CharacterData.CHARACTERS[enemyCharIndex][0]));
                   font.draw(game.batch, layout, Gdx.graphics.getWidth() - 50 - layout.width, Gdx.graphics.getHeight() - 90);
                   
-                  // Персонажи
                   if (!battleOver) {
                       game.batch.setColor(1f, 1f, 1f, 1f);
                       game.batch.draw(game.characterSprites[playerCharIndex], playerX, Gdx.graphics.getHeight() / 2f - 64, 128, 128);
                       game.batch.draw(game.characterSprites[enemyCharIndex], enemyX, Gdx.graphics.getHeight() / 2f - 64, 128, 128);
                       
-                      // Управление
                       font.getData().setScale(1.3f);
-                      layout.setText(font, "Тап слева = Атака | Тап справа = Спец-удар | Тап сверху = Назад");
+                      layout.setText(font, "Tap sleva = Ataka | Tap sprava = Spets-udar | Tap sverhu = Nazad");
                       font.draw(game.batch, layout, Gdx.graphics.getWidth() / 2f - layout.width / 2, 80);
                   } else {
                       font.getData().setScale(3f);
@@ -1064,12 +1052,11 @@ jobs:
                       font.draw(game.batch, layout, Gdx.graphics.getWidth() / 2f - layout.width / 2, Gdx.graphics.getHeight() / 2f);
                       font.getData().setScale(1.5f);
                       font.setColor(1f, 1f, 1f, 1f);
-                      layout.setText(font, "Тап для возврата в меню");
+                      layout.setText(font, "Tap dlya vozvrata v menu");
                       font.draw(game.batch, layout, Gdx.graphics.getWidth() / 2f - layout.width / 2, Gdx.graphics.getHeight() / 2f - 80);
                   }
                   game.batch.end();
                   
-                  // Логика боя
                   if (!battleOver && Gdx.input.justTouched()) {
                       float x = Gdx.input.getX();
                       float y = Gdx.graphics.getHeight() - Gdx.input.getY();
@@ -1081,30 +1068,26 @@ jobs:
                       }
                       
                       if (x < Gdx.graphics.getWidth() / 2f) {
-                          // Атака
                           enemyHp -= 10 + (float)Math.random() * 5;
                           if(game.sfxHit != null) game.sfxHit.play();
                           enemyX -= 20;
                           if (enemyX < 800) enemyX = 800;
                       } else {
-                          // Спец-удар
                           enemyHp -= 20 + (float)Math.random() * 10;
                           if(game.sfxSpecial != null) game.sfxSpecial.play();
                           enemyX -= 40;
                           if (enemyX < 800) enemyX = 800;
                       }
                       
-                      // Ответный удар врага
                       if (enemyHp > 0) {
                           playerHp -= 5 + (float)Math.random() * 8;
                           playerX += 15;
                           if (playerX > 500) playerX = 500;
                       }
                       
-                      // Проверка конца боя
                       if (enemyHp <= 0) {
                           battleOver = true;
-                          resultText = "ПОБЕДА!";
+                          resultText = "POBEDA!";
                           if(game.sfxVictory != null) game.sfxVictory.play();
                           game.saveManager.addWin();
                           if (mode.equals("ranked")) game.saveManager.addTrophies(15);
@@ -1114,14 +1097,14 @@ jobs:
                                   game.saveManager.setStoryProgress(ch + 1);
                                   if (ch == 3) {
                                       game.saveManager.unlockChar("famm_soul");
-                                      resultText = "ПОБЕДА! Душа Семьи разблокирована!";
+                                      resultText = "POBEDA! Dusha Semi razblokirovana!";
                                   }
                               }
                           }
                           game.saveManager.createBackup();
                       } else if (playerHp <= 0) {
                           battleOver = true;
-                          resultText = "ПОРАЖЕНИЕ";
+                          resultText = "PORAZHENIE";
                           if (mode.equals("ranked")) game.saveManager.addTrophies(-5);
                       }
                   }
@@ -1157,16 +1140,15 @@ jobs:
         run: |
           echo ""
           echo "========================================="
-          echo "📦 ФИНАЛЬНЫЙ ОТЧЕТ:"
+          echo "FINAL REPORT:"
           echo "========================================="
           ls -lh app/build/outputs/apk/debug/
           apk_size=$(stat -c%s app/build/outputs/apk/debug/app-debug.apk)
-          echo "🎯 Размер APK: $(echo "scale=2; $apk_size / 1048576" | bc) MB"
-          echo "🎮 Версия: v5.0 \"Crimson Dawn\""
-          echo "👥 Персонажей: 7 (включая Душу Семьи)"
-          echo "🗺️ Карт: 4 (Тёмный Мир, Светлый Замок, Подземелье, Водяной Храм)"
-          echo "📖 Глав сюжета: 4"
-          echo "💾 Бекапы: автоматические после каждого боя"
+          echo "APK Size: $(echo "scale=2; $apk_size / 1048576" | bc) MB"
+          echo "Version: v5.0 Crimson Dawn"
+          echo "Characters: 7"
+          echo "Maps: 4"
+          echo "Story chapters: 4"
           echo "========================================="
 
       - name: Upload Artifact
@@ -1180,33 +1162,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v5.0-crimson-dawn
-          name: Soul Clash Arena v5.0 "Crimson Dawn"
-          body: |
-            ## 🎮 Soul Clash Arena v5.0 "Crimson Dawn"
-            
-            ### ✨ Новое:
-            - **7 персонажей** с уникальными абилками и оружием
-            - **4 карты** с разными фонами
-            - **Стори-мод** из 4 глав с боссами
-            - **Награда за прохождение**: Душа Семьи (легендарный боец)
-            - **Режимы**: Быстрый бой, Тренировка, Ранговый, Стори
-            - **Система бекапов** сейвов с датой
-            - **Ранги**: Бронза → Легенда
-            
-            ### 👥 Персонажи:
-            - Тёмный Рыцарь (меч)
-            - Яростная Воительница (топор)
-            - Светлый Принц (посох)
-            - Скелет-Шутник (магия)
-            - Скелет-Повар (кости)
-            - Королева-Паук (паутина)
-            - 🔒 Душа Семьи (душа) — разблокируется в сюжете
-            
-            ### 🗺️ Карты:
-            - Тёмный Мир
-            - Светлый Замок
-            - Подземный Лабиринт
-            - Водяной Храм
+          name: Soul Clash Arena v5.0 Crimson Dawn
           files: app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: true
         env:
