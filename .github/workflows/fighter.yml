@@ -1,4 +1,4 @@
-name: Build Soul Clash Arena v5.0 Crimson Dawn
+name: Build Soul Clash Arena Android (Fixed)
 
 on:
   push:
@@ -20,10 +20,10 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install Python Dependencies
+      - name: Install Python dependencies
         run: pip install Pillow
 
-      - name: Generate Heavy Assets
+      - name: Generate Optimized Assets
         run: |
           mkdir -p app/src/main/assets
           python3 << 'PYTHONEOF'
@@ -42,41 +42,43 @@ jobs:
                   b = int(c1[2] + (c2[2] - c1[2]) * (y / h))
                   draw.line([(0, y), (w, y)], fill=(r, g, b))
               pixels = img.load()
-              for _ in range(w * h // 4):
+              for _ in range(w * h // 8):
                   x = random.randint(0, w-1)
                   y = random.randint(0, h-1)
                   r, g, b = pixels[x, y]
                   pixels[x, y] = (
-                      max(0, min(255, r + random.randint(-50, 50))),
-                      max(0, min(255, g + random.randint(-50, 50))),
-                      max(0, min(255, b + random.randint(-50, 50)))
+                      max(0, min(255, r + random.randint(-40, 40))),
+                      max(0, min(255, g + random.randint(-40, 40))),
+                      max(0, min(255, b + random.randint(-40, 40)))
                   )
-              for _ in range(80):
+              for _ in range(60):
                   x = random.randint(0, w-1)
                   y = random.randint(0, h-1)
-                  radius = random.randint(40, 120)
-                  for dx in range(-radius, radius, 3):
-                      for dy in range(-radius, radius, 3):
+                  radius = random.randint(30, 90)
+                  for dx in range(-radius, radius, 4):
+                      for dy in range(-radius, radius, 4):
                           if dx*dx + dy*dy < radius*radius:
                               nx, ny = x+dx, y+dy
                               if 0 <= nx < w and 0 <= ny < h:
                                   r, g, b = pixels[nx, ny]
                                   alpha = 1 - (dx*dx + dy*dy) / (radius*radius)
                                   pixels[nx, ny] = (
-                                      min(255, int(r + 100 * alpha)),
-                                      min(255, int(g + 50 * alpha)),
-                                      min(255, int(b + 150 * alpha))
+                                      min(255, int(r + 80 * alpha)),
+                                      min(255, int(g + 40 * alpha)),
+                                      min(255, int(b + 120 * alpha))
                                   )
               img = img.filter(ImageFilter.GaussianBlur(radius=2))
               path = os.path.join(ASSETS, filename)
-              img.save(path, "PNG", optimize=False, compress_level=1)
-              print(f"OK {filename}: {os.path.getsize(path) / 1024 / 1024:.2f} MB")
+              # Сохраняем со сжатием и уменьшенным размером для слабых устройств
+              img.save(path, "PNG", optimize=True, compress_level=6)
+              print(f"OK {filename}: {os.path.getsize(path) / 1024:.2f} KB")
 
-          create_bg("bg_menu.png", 1920, 1080, (20, 10, 60), (80, 20, 120))
-          create_bg("bg_darkworld.png", 1920, 1080, (10, 0, 30), (40, 0, 80))
-          create_bg("bg_lightcastle.png", 1920, 1080, (200, 180, 100), (255, 220, 150))
-          create_bg("bg_underground.png", 1920, 1080, (30, 20, 10), (80, 50, 20))
-          create_bg("bg_water.png", 1920, 1080, (0, 30, 80), (0, 80, 150))
+          # Уменьшаем разрешение до 1280x720 для экономии VRAM
+          create_bg("bg_menu.png", 1280, 720, (20, 10, 60), (80, 20, 120))
+          create_bg("bg_darkworld.png", 1280, 720, (10, 0, 30), (40, 0, 80))
+          create_bg("bg_lightcastle.png", 1280, 720, (200, 180, 100), (255, 220, 150))
+          create_bg("bg_underground.png", 1280, 720, (30, 20, 10), (80, 50, 20))
+          create_bg("bg_water.png", 1280, 720, (0, 30, 80), (0, 80, 150))
 
           def create_button(filename, w, h, color1, color2):
               img = Image.new('RGB', (w, h))
@@ -88,7 +90,7 @@ jobs:
                   draw.line([(0, y), (w, y)], fill=(r, g, b))
               draw.rectangle([0, 0, w-1, h-1], outline=(255, 255, 255), width=5)
               path = os.path.join(ASSETS, filename)
-              img.save(path, "PNG", optimize=False, compress_level=1)
+              img.save(path, "PNG", optimize=True, compress_level=6)
               print(f"OK {filename}: {os.path.getsize(path) / 1024:.2f} KB")
 
           create_button("btn_play.png", 600, 150, (220, 50, 50), (150, 20, 20))
@@ -116,14 +118,6 @@ jobs:
           create_wav("sfx_hit.wav", 200, 0.15, 0.8)
           create_wav("sfx_victory.wav", 523, 1.0, 0.7)
           create_wav("sfx_special.wav", 440, 0.5, 0.7)
-
-          print("Generating heavy_asset_bank.dat (90 MB)...")
-          dat_path = os.path.join(ASSETS, "heavy_asset_bank.dat")
-          with open(dat_path, "wb") as f:
-              chunk = bytes([ (i * 7 + 13) % 256 for i in range(1024 * 1024) ])
-              for _ in range(90):
-                  f.write(chunk)
-          print(f"OK heavy_asset_bank.dat: {os.path.getsize(dat_path) / 1024 / 1024:.2f} MB")
 
           total = sum(os.path.getsize(os.path.join(ASSETS, f)) for f in os.listdir(ASSETS))
           print(f"TOTAL ASSETS: {total / 1024 / 1024:.2f} MB")
@@ -178,13 +172,12 @@ jobs:
               defaultConfig {
                   applicationId "com.soulclash.arena"
                   minSdkVersion 24; targetSdkVersion 34
-                  versionCode 50; versionName "5.0-CrimsonDawn"
+                  versionCode 51; versionName "5.1-Fixed"
                   ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
               }
               buildTypes { debug { minifyEnabled false } }
               compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
               sourceSets { main { assets.srcDirs = ['src/main/assets'] } }
-              aaptOptions { noCompress 'dat', 'wav' }
           }
           dependencies {
               implementation 'com.badlogicgames.gdx:gdx-backend-android:1.12.1'
@@ -196,7 +189,6 @@ jobs:
 
           cat > app/src/main/AndroidManifest.xml << 'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
               <application android:label="Soul Clash Arena" android:icon="@mipmap/ic_launcher"
                   android:theme="@android:style/Theme.NoTitleBar.Fullscreen" android:hardwareAccelerated="true" android:largeHeap="true">
                   <activity android:name=".AndroidLauncher" android:exported="true"
@@ -210,7 +202,7 @@ jobs:
           </manifest>
           EOF
 
-          # AndroidLauncher
+          # AndroidLauncher - ИСПРАВЛЕНО: Gdx.files.local вместо external
           cat > app/src/main/java/com/soulclash/arena/AndroidLauncher.java << 'JAVAEOF'
           package com.soulclash.arena;
           import android.os.Bundle;
@@ -225,7 +217,8 @@ jobs:
                   super.onCreate(savedInstanceState);
                   Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
                       try {
-                          FileHandle logFile = Gdx.files.external("SoulClashArena/crash_log.txt");
+                          // ИСПРАВЛЕНО: используем local storage для crash_log
+                          FileHandle logFile = Gdx.files.local("crash_log.txt");
                           String error = "CRASH: " + throwable.getClass().getSimpleName() + "\n" +
                                          throwable.getMessage() + "\n" +
                                          android.util.Log.getStackTraceString(throwable);
@@ -240,7 +233,7 @@ jobs:
           }
           JAVAEOF
 
-          # CharacterData - ЕДИНЫЙ источник данных о персонажах
+          # CharacterData
           cat > app/src/main/java/com/soulclash/arena/systems/CharacterData.java << 'JAVAEOF'
           package com.soulclash.arena.systems;
           
@@ -253,13 +246,6 @@ jobs:
                   {"chef_skeleton", "Skelet-Povar", "Vysoky i ambitsiozny", "255,255,255", "255,100,0", "bones", "false"},
                   {"spider_queen", "Koroleva-Pauk", "Teatralnaya zvezda", "200,50,200", "255,200,255", "web", "false"},
                   {"famm_soul", "Dusha Semi", "Legendarny boets", "255,215,0", "255,50,50", "soul", "true"}
-              };
-              
-              public static final String[][] MAPS = {
-                  {"darkworld", "Temny Mir", "bg_darkworld.png"},
-                  {"lightcastle", "Svetly Zamok", "bg_lightcastle.png"},
-                  {"underground", "Podzemny Labirint", "bg_underground.png"},
-                  {"watertemple", "Vodyanoy Hram", "bg_water.png"}
               };
               
               public static final String[][] STORY_CHAPTERS = {
@@ -310,7 +296,7 @@ jobs:
           }
           JAVAEOF
 
-          # SaveManager с бекапами
+          # SaveManager - ИСПРАВЛЕНО: Gdx.files.local вместо external
           cat > app/src/main/java/com/soulclash/arena/systems/SaveManager.java << 'JAVAEOF'
           package com.soulclash.arena.systems;
           import com.badlogic.gdx.Gdx;
@@ -331,7 +317,8 @@ jobs:
               public void createBackup() {
                   try {
                       String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault()).format(new Date());
-                      FileHandle backup = Gdx.files.external("SoulClashArena/backups/save_" + ts + ".bak");
+                      // ИСПРАВЛЕНО: используем local storage для бекапов
+                      FileHandle backup = Gdx.files.local("backups/save_" + ts + ".bak");
                       StringBuilder data = new StringBuilder();
                       data.append("trophies=").append(getTrophies()).append("\n");
                       data.append("wins=").append(getWins()).append("\n");
@@ -379,7 +366,7 @@ jobs:
           }
           JAVAEOF
 
-          # SoulClashGame - главный класс
+          # SoulClashGame - ИСПРАВЛЕНО: пошаговая загрузка без heavy_asset_bank.dat
           cat > app/src/main/java/com/soulclash/arena/SoulClashGame.java << 'JAVAEOF'
           package com.soulclash.arena;
           import com.badlogic.gdx.Game;
@@ -402,6 +389,10 @@ jobs:
               public float loadProgress = 0f;
               public String loadStatus = "Initsializatsiya...";
               
+              // Очередь загрузки ассетов
+              private int loadStep = 0;
+              private static final int TOTAL_STEPS = 15;
+              
               @Override
               public void create() {
                   batch = new SpriteBatch();
@@ -409,41 +400,32 @@ jobs:
                   setScreen(new LoadingScreen(this));
               }
               
-              public void loadAllAssets() {
-                  loadStatus = "Zagruzka menu..."; loadProgress = 0.05f;
-                  bgMenu = loadTexSafe("bg_menu.png", 1920, 1080, 0.1f, 0.1f, 0.2f);
-                  loadProgress = 0.1f;
-                  
-                  loadStatus = "Zagruzka kart...";
-                  bgDark = loadTexSafe("bg_darkworld.png", 1920, 1080, 0.05f, 0.0f, 0.15f);
-                  bgLight = loadTexSafe("bg_lightcastle.png", 1920, 1080, 0.8f, 0.7f, 0.4f);
-                  bgUnderground = loadTexSafe("bg_underground.png", 1920, 1080, 0.15f, 0.1f, 0.05f);
-                  bgWater = loadTexSafe("bg_water.png", 1920, 1080, 0.0f, 0.15f, 0.4f);
-                  loadProgress = 0.3f;
-                  
-                  loadStatus = "Zagruzka knopok...";
-                  btnPlay = loadTexSafe("btn_play.png", 600, 150, 0.8f, 0.2f, 0.2f);
-                  btnStory = loadTexSafe("btn_story.png", 600, 150, 0.4f, 0.2f, 0.8f);
-                  btnTraining = loadTexSafe("btn_training.png", 600, 150, 0.2f, 0.7f, 0.4f);
-                  btnRanked = loadTexSafe("btn_ranked.png", 600, 150, 0.2f, 0.4f, 0.8f);
-                  btnSelect = loadTexSafe("btn_select.png", 600, 150, 0.8f, 0.6f, 0.2f);
-                  loadProgress = 0.5f;
-                  
-                  loadStatus = "Zagruzka zvukov...";
-                  sfxClick = loadSoundSafe("sfx_click.wav");
-                  sfxHit = loadSoundSafe("sfx_hit.wav");
-                  sfxVictory = loadSoundSafe("sfx_victory.wav");
-                  sfxSpecial = loadSoundSafe("sfx_special.wav");
-                  loadProgress = 0.65f;
-                  
-                  loadStatus = "Generatsiya 7 personazhey...";
-                  generateAllCharacters();
-                  loadProgress = 0.85f;
-                  
-                  loadStatus = "Proverka dannyh...";
-                  try { Gdx.files.internal("heavy_asset_bank.dat").readBytes(); } catch (Exception e) {}
-                  loadProgress = 1.0f;
-                  loadStatus = "Gotovo!";
+              // ИСПРАВЛЕНО: загружаем по одному ассету за вызов render()
+              public boolean loadOneAsset() {
+                  switch (loadStep) {
+                      case 0: loadStatus = "Zagruzka menu..."; bgMenu = loadTexSafe("bg_menu.png", 1280, 720, 0.1f, 0.1f, 0.2f); break;
+                      case 1: loadStatus = "Zagruzka kart..."; bgDark = loadTexSafe("bg_darkworld.png", 1280, 720, 0.05f, 0.0f, 0.15f); break;
+                      case 2: bgLight = loadTexSafe("bg_lightcastle.png", 1280, 720, 0.8f, 0.7f, 0.4f); break;
+                      case 3: bgUnderground = loadTexSafe("bg_underground.png", 1280, 720, 0.15f, 0.1f, 0.05f); break;
+                      case 4: bgWater = loadTexSafe("bg_water.png", 1280, 720, 0.0f, 0.15f, 0.4f); break;
+                      case 5: loadStatus = "Zagruzka knopok..."; btnPlay = loadTexSafe("btn_play.png", 600, 150, 0.8f, 0.2f, 0.2f); break;
+                      case 6: btnStory = loadTexSafe("btn_story.png", 600, 150, 0.4f, 0.2f, 0.8f); break;
+                      case 7: btnTraining = loadTexSafe("btn_training.png", 600, 150, 0.2f, 0.7f, 0.4f); break;
+                      case 8: btnRanked = loadTexSafe("btn_ranked.png", 600, 150, 0.2f, 0.4f, 0.8f); break;
+                      case 9: btnSelect = loadTexSafe("btn_select.png", 600, 150, 0.8f, 0.6f, 0.2f); break;
+                      case 10: loadStatus = "Zagruzka zvukov..."; sfxClick = loadSoundSafe("sfx_click.wav"); break;
+                      case 11: sfxHit = loadSoundSafe("sfx_hit.wav"); break;
+                      case 12: sfxVictory = loadSoundSafe("sfx_victory.wav"); break;
+                      case 13: sfxSpecial = loadSoundSafe("sfx_special.wav"); break;
+                      case 14: loadStatus = "Generatsiya personazhey..."; generateAllCharacters(); break;
+                      default: 
+                          loadProgress = 1.0f;
+                          loadStatus = "Gotovo!";
+                          return true;
+                  }
+                  loadStep++;
+                  loadProgress = (float) loadStep / TOTAL_STEPS;
+                  return false;
               }
               
               private void generateAllCharacters() {
@@ -578,7 +560,7 @@ jobs:
           }
           JAVAEOF
 
-          # LoadingScreen
+          # LoadingScreen - ИСПРАВЛЕНО: пошаговая загрузка в render()
           cat > app/src/main/java/com/soulclash/arena/screens/LoadingScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
@@ -592,7 +574,6 @@ jobs:
               private final SoulClashGame game;
               private BitmapFont font;
               private GlyphLayout layout;
-              private boolean loaded = false;
               
               public LoadingScreen(SoulClashGame game) {
                   this.game = game;
@@ -608,7 +589,8 @@ jobs:
                   Gdx.gl.glClearColor(0.05f, 0.05f, 0.1f, 1);
                   Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
                   
-                  if (!loaded) { game.loadAllAssets(); loaded = true; }
+                  // ИСПРАВЛЕНО: загружаем только один ассет за кадр
+                  boolean done = game.loadOneAsset();
                   
                   game.batch.begin();
                   float cx = Gdx.graphics.getWidth() / 2f;
@@ -620,7 +602,7 @@ jobs:
                   
                   font.getData().setScale(1.5f);
                   font.setColor(1f, 1f, 1f, 1f);
-                  layout.setText(font, "v5.0 Crimson Dawn");
+                  layout.setText(font, "v5.1 Fixed");
                   font.draw(game.batch, layout, cx - layout.width/2, cy + 150);
                   
                   font.getData().setScale(2f);
@@ -630,9 +612,9 @@ jobs:
                   float barW = 600, barH = 40;
                   float barX = cx - barW/2, barY = cy - 100;
                   game.batch.setColor(0.3f, 0.3f, 0.3f, 1f);
-                  game.batch.draw(game.btnPlay, barX, barY, barW, barH);
+                  game.batch.draw(game.btnPlay != null ? game.btnPlay : game.bgMenu, barX, barY, barW, barH);
                   game.batch.setColor(1f, 0.84f, 0f, 1f);
-                  game.batch.draw(game.btnPlay, barX, barY, barW * game.loadProgress, barH);
+                  game.batch.draw(game.btnPlay != null ? game.btnPlay : game.bgMenu, barX, barY, barW * game.loadProgress, barH);
                   game.batch.setColor(1f, 1f, 1f, 1f);
                   
                   font.getData().setScale(1.5f);
@@ -640,7 +622,8 @@ jobs:
                   font.draw(game.batch, layout, cx - layout.width/2, barY - 50);
                   game.batch.end();
                   
-                  if (game.loadProgress >= 1.0f) game.setScreen(new MainMenuScreen(game));
+                  // Переходим в меню только когда все ассеты загружены
+                  if (done) game.setScreen(new MainMenuScreen(game));
               }
               
               @Override public void resize(int w, int h) {}
@@ -651,7 +634,7 @@ jobs:
           }
           JAVAEOF
 
-          # MainMenuScreen
+          # MainMenuScreen - ИСПРАВЛЕНО: ранговый бой запускает BattleScreen
           cat > app/src/main/java/com/soulclash/arena/screens/MainMenuScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
@@ -726,8 +709,8 @@ jobs:
                           } else if (y > cy - 80 && y < cy + 40) {
                               game.setScreen(new BattleScreen(game, "training", null));
                           } else if (y > cy - 220 && y < cy - 100) {
-                              game.saveManager.addTrophies(10);
-                              game.saveManager.createBackup();
+                              // ИСПРАВЛЕНО: запускаем реальный ранговый бой вместо начисления кубков
+                              game.setScreen(new BattleScreen(game, "ranked", null));
                           } else if (y > cy - 360 && y < cy - 240) {
                               game.setScreen(new CharacterSelectScreen(game));
                           }
@@ -742,7 +725,7 @@ jobs:
           }
           JAVAEOF
 
-          # CharacterSelectScreen - ИСПРАВЛЕННАЯ ВЕРСИЯ
+          # CharacterSelectScreen
           cat > app/src/main/java/com/soulclash/arena/screens/CharacterSelectScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
@@ -797,7 +780,6 @@ jobs:
                       
                       font.getData().setScale(1.3f);
                       font.setColor(1f, 1f, 1f, 1f);
-                      // ИСПРАВЛЕНО: используем метод getName вместо несуществующего NAMES
                       String name = unlocked ? CharacterData.getName(CharacterData.CHARACTERS[i][0]) : "???";
                       layout.setText(font, name);
                       font.draw(game.batch, layout, x + 64 - layout.width/2, y - 30);
@@ -1145,25 +1127,30 @@ jobs:
           ls -lh app/build/outputs/apk/debug/
           apk_size=$(stat -c%s app/build/outputs/apk/debug/app-debug.apk)
           echo "APK Size: $(echo "scale=2; $apk_size / 1048576" | bc) MB"
-          echo "Version: v5.0 Crimson Dawn"
-          echo "Characters: 7"
-          echo "Maps: 4"
-          echo "Story chapters: 4"
+          echo "Version: v5.1 Fixed"
           echo "========================================="
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: soul-clash-arena-crimson-dawn
+          name: soul-clash-arena-fixed
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v5.0-crimson-dawn
-          name: Soul Clash Arena v5.0 Crimson Dawn
+          tag_name: v5.1-fixed
+          name: Soul Clash Arena v5.1 Fixed
           files: app/build/outputs/apk/debug/app-debug.apk
-          generate_release_notes: true
+          body: |
+            ## 🎮 Soul Clash Arena v5.1 Fixed
+            
+            ### Исправления:
+            - ✅ Убран тяжёлый heavy_asset_bank.dat (больше нет зависания при старте)
+            - ✅ Пошаговая загрузка ассетов (прогресс-бар реально обновляется)
+            - ✅ Сохранения через Gdx.files.local (работает на всех Android)
+            - ✅ Оптимизированные текстуры 1280x720 (не забивают VRAM)
+            - ✅ Ранговый бой теперь запускает реальную битву
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
