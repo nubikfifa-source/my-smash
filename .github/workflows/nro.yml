@@ -14,211 +14,280 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install dependencies
+      - name: Set up environment
         run: |
-          pacman -Sy --noconfirm switch-dev switch-libjpeg-turbo
+          echo "${DEVKITPRO}/devkitA64/bin" >> $GITHUB_PATH
+          echo "${DEVKITPRO}/tools/bin" >> $GITHUB_PATH
 
-      - name: Create NRO Project
+      - name: Create source directory
+        run: mkdir -p source
+
+      - name: Create main.c
         run: |
-          mkdir -p source gfx
-          
-          # Главный файл приложения
           cat > source/main.c << 'EOF'
           #include <switch.h>
           #include <stdio.h>
           #include <string.h>
-          
-          // Цвета
-          #define COLOR_BG 0xFF1A1A2E
-          #define COLOR_TEXT 0xFFFFFFFF
-          #define COLOR_ACCENT 0xFFFFD700
-          #define COLOR_BUTTON 0xFFE94560
-          
+
+          // Растровый шрифт 5x7 для ASCII 32-126
+          static const u8 font5x7[95][5] = {
+              {0x00,0x00,0x00,0x00,0x00}, //   (32)
+              {0x00,0x00,0x5F,0x00,0x00}, // ! (33)
+              {0x00,0x07,0x00,0x07,0x00}, // " (34)
+              {0x14,0x7F,0x14,0x7F,0x14}, // # (35)
+              {0x24,0x2A,0x7F,0x2A,0x12}, // $ (36)
+              {0x23,0x13,0x08,0x64,0x62}, // % (37)
+              {0x36,0x49,0x55,0x22,0x50}, // & (38)
+              {0x00,0x05,0x03,0x00,0x00}, // ' (39)
+              {0x00,0x1C,0x22,0x41,0x00}, // ( (40)
+              {0x00,0x41,0x22,0x1C,0x00}, // ) (41)
+              {0x08,0x2A,0x1C,0x2A,0x08}, // * (42)
+              {0x08,0x08,0x3E,0x08,0x08}, // + (43)
+              {0x00,0x50,0x30,0x00,0x00}, // , (44)
+              {0x08,0x08,0x08,0x08,0x08}, // - (45)
+              {0x00,0x60,0x60,0x00,0x00}, // . (46)
+              {0x20,0x10,0x08,0x04,0x02}, // / (47)
+              {0x3E,0x51,0x49,0x45,0x3E}, // 0 (48)
+              {0x00,0x42,0x7F,0x40,0x00}, // 1 (49)
+              {0x42,0x61,0x51,0x49,0x46}, // 2 (50)
+              {0x21,0x41,0x45,0x4B,0x31}, // 3 (51)
+              {0x18,0x14,0x12,0x7F,0x10}, // 4 (52)
+              {0x27,0x45,0x45,0x45,0x39}, // 5 (53)
+              {0x3C,0x4A,0x49,0x49,0x30}, // 6 (54)
+              {0x01,0x71,0x09,0x05,0x03}, // 7 (55)
+              {0x36,0x49,0x49,0x49,0x36}, // 8 (56)
+              {0x06,0x49,0x49,0x29,0x1E}, // 9 (57)
+              {0x00,0x36,0x36,0x00,0x00}, // : (58)
+              {0x00,0x56,0x36,0x00,0x00}, // ; (59)
+              {0x00,0x08,0x14,0x22,0x41}, // < (60)
+              {0x14,0x14,0x14,0x14,0x14}, // = (61)
+              {0x41,0x22,0x14,0x08,0x00}, // > (62)
+              {0x02,0x01,0x51,0x09,0x06}, // ? (63)
+              {0x32,0x49,0x79,0x41,0x3E}, // @ (64)
+              {0x7E,0x11,0x11,0x11,0x7E}, // A (65)
+              {0x7F,0x49,0x49,0x49,0x36}, // B (66)
+              {0x3E,0x41,0x41,0x41,0x22}, // C (67)
+              {0x7F,0x41,0x41,0x22,0x1C}, // D (68)
+              {0x7F,0x49,0x49,0x49,0x41}, // E (69)
+              {0x7F,0x09,0x09,0x01,0x01}, // F (70)
+              {0x3E,0x41,0x41,0x51,0x32}, // G (71)
+              {0x7F,0x08,0x08,0x08,0x7F}, // H (72)
+              {0x00,0x41,0x7F,0x41,0x00}, // I (73)
+              {0x20,0x40,0x41,0x3F,0x01}, // J (74)
+              {0x7F,0x08,0x14,0x22,0x41}, // K (75)
+              {0x7F,0x40,0x40,0x40,0x40}, // L (76)
+              {0x7F,0x02,0x04,0x02,0x7F}, // M (77)
+              {0x7F,0x04,0x08,0x10,0x7F}, // N (78)
+              {0x3E,0x41,0x41,0x41,0x3E}, // O (79)
+              {0x7F,0x09,0x09,0x09,0x06}, // P (80)
+              {0x3E,0x41,0x51,0x21,0x5E}, // Q (81)
+              {0x7F,0x09,0x19,0x29,0x46}, // R (82)
+              {0x46,0x49,0x49,0x49,0x31}, // S (83)
+              {0x01,0x01,0x7F,0x01,0x01}, // T (84)
+              {0x3F,0x40,0x40,0x40,0x3F}, // U (85)
+              {0x1F,0x20,0x40,0x20,0x1F}, // V (86)
+              {0x7F,0x20,0x18,0x20,0x7F}, // W (87)
+              {0x63,0x14,0x08,0x14,0x63}, // X (88)
+              {0x03,0x04,0x78,0x04,0x03}, // Y (89)
+              {0x61,0x51,0x49,0x45,0x43}, // Z (90)
+              {0x00,0x00,0x7F,0x41,0x41}, // [ (91)
+              {0x02,0x04,0x08,0x10,0x20}, // \ (92)
+              {0x41,0x41,0x7F,0x00,0x00}, // ] (93)
+              {0x04,0x02,0x01,0x02,0x04}, // ^ (94)
+              {0x40,0x40,0x40,0x40,0x40}, // _ (95)
+              {0x00,0x01,0x02,0x04,0x00}, // ` (96)
+              {0x20,0x54,0x54,0x54,0x78}, // a (97)
+              {0x7F,0x48,0x44,0x44,0x38}, // b (98)
+              {0x38,0x44,0x44,0x44,0x20}, // c (99)
+              {0x38,0x44,0x44,0x48,0x7F}, // d (100)
+              {0x38,0x54,0x54,0x54,0x18}, // e (101)
+              {0x08,0x7E,0x09,0x01,0x02}, // f (102)
+              {0x08,0x14,0x54,0x54,0x3C}, // g (103)
+              {0x7F,0x08,0x04,0x04,0x78}, // h (104)
+              {0x00,0x44,0x7D,0x40,0x00}, // i (105)
+              {0x20,0x40,0x44,0x3D,0x00}, // j (106)
+              {0x00,0x7F,0x10,0x28,0x44}, // k (107)
+              {0x00,0x41,0x7F,0x40,0x00}, // l (108)
+              {0x7C,0x04,0x18,0x04,0x78}, // m (109)
+              {0x7C,0x08,0x04,0x04,0x78}, // n (110)
+              {0x38,0x44,0x44,0x44,0x38}, // o (111)
+              {0x7C,0x14,0x14,0x14,0x08}, // p (112)
+              {0x08,0x14,0x14,0x18,0x7C}, // q (113)
+              {0x7C,0x08,0x04,0x04,0x08}, // r (114)
+              {0x48,0x54,0x54,0x54,0x20}, // s (115)
+              {0x04,0x3F,0x44,0x40,0x20}, // t (116)
+              {0x3C,0x40,0x40,0x20,0x7C}, // u (117)
+              {0x1C,0x20,0x40,0x20,0x1C}, // v (118)
+              {0x3C,0x40,0x30,0x40,0x3C}, // w (119)
+              {0x44,0x28,0x10,0x28,0x44}, // x (120)
+              {0x0C,0x50,0x50,0x50,0x3C}, // y (121)
+              {0x44,0x64,0x54,0x4C,0x44}, // z (122)
+              {0x00,0x08,0x36,0x41,0x00}, // { (123)
+              {0x00,0x00,0x7F,0x00,0x00}, // | (124)
+              {0x00,0x41,0x36,0x08,0x00}, // } (125)
+              {0x08,0x04,0x08,0x10,0x08}, // ~ (126)
+          };
+
+          // Отрисовка одного символа
+          static void drawChar(u32* fb, int stride, int x, int y, char c, u32 color) {
+              if (c < 32 || c > 126) return;
+              const u8* glyph = font5x7[c - 32];
+              for (int row = 0; row < 7; row++) {
+                  u8 line = glyph[row];
+                  for (int col = 0; col < 5; col++) {
+                      if (line & (1 << col)) {
+                          int px = x + col;
+                          int py = y + row;
+                          if (px >= 0 && px < 1280 && py >= 0 && py < 720) {
+                              fb[py * stride + px] = color;
+                          }
+                      }
+                  }
+              }
+          }
+
+          // Отрисовка строки текста
+          static void drawText(u32* fb, int stride, int x, int y, const char* text, u32 color) {
+              int cx = x;
+              while (*text) {
+                  drawChar(fb, stride, cx, y, *text, color);
+                  cx += 6;
+                  text++;
+              }
+          }
+
+          // Отрисовка прямоугольника
+          static void drawRect(u32* fb, int stride, int x, int y, int w, int h, u32 color) {
+              for (int py = y; py < y + h; py++) {
+                  for (int px = x; px < x + w; px++) {
+                      if (px >= 0 && px < 1280 && py >= 0 && py < 720) {
+                          fb[py * stride + px] = color;
+                      }
+                  }
+              }
+          }
+
+          // Градиентный фон
+          static void drawBackground(u32* fb, int stride) {
+              for (int y = 0; y < 720; y++) {
+                  u8 r = 26 + (80 - 26) * y / 720;
+                  u8 g = 26 + (20 - 26) * y / 720;
+                  u8 b = 46 + (120 - 46) * y / 720;
+                  u32 color = (0xFF << 24) | (r << 16) | (g << 8) | b;
+                  for (int x = 0; x < 1280; x++) {
+                      fb[y * stride + x] = color;
+                  }
+              }
+          }
+
           // Состояние приложения
           typedef struct {
               int selectedMenu;
               int totalMenuItems;
               bool running;
           } AppState;
-          
-          AppState appState;
-          
-          // Отрисовка фона
-          void drawBackground(u32* framebuffer, int width, int height) {
-              for (int y = 0; y < height; y++) {
-                  for (int x = 0; x < width; x++) {
-                      // Градиент от темно-синего к фиолетовому
-                      u8 r = 26 + (80 - 26) * y / height;
-                      u8 g = 26 + (20 - 26) * y / height;
-                      u8 b = 46 + (120 - 46) * y / height;
-                      framebuffer[y * width + x] = (0xFF << 24) | (r << 16) | (g << 8) | b;
-                  }
-              }
-          }
-          
-          // Отрисовка текста (упрощенная)
-          void drawText(u32* framebuffer, int width, int x, int y, const char* text, u32 color) {
-              // Простая отрисовка - каждый символ как блок 8x16
-              int textLen = strlen(text);
-              for (int i = 0; i < textLen; i++) {
-                  if (text[i] >= 32 && text[i] < 127) {
-                      // Рисуем простой прямоугольник для каждого символа
-                      for (int py = 0; py < 16; py++) {
-                          for (int px = 0; px < 8; px++) {
-                              int fx = x + i * 10 + px;
-                              int fy = y + py;
-                              if (fx >= 0 && fx < width && fy >= 0 && fy < 720) {
-                                  framebuffer[fy * width + fx] = color;
-                              }
-                          }
-                      }
-                  }
-              }
-          }
-          
-          // Отрисовка кнопки
-          void drawButton(u32* framebuffer, int width, int x, int y, int w, int h, const char* text, bool selected) {
-              u32 color = selected ? COLOR_ACCENT : COLOR_BUTTON;
-              
-              // Рисуем прямоугольник кнопки
-              for (int py = 0; py < h; py++) {
-                  for (int px = 0; px < w; px++) {
-                      int fx = x + px;
-                      int fy = y + py;
-                      if (fx >= 0 && fx < width && fy >= 0 && fy < 720) {
-                          framebuffer[fy * width + fx] = color;
-                      }
-                  }
-              }
-              
-              // Рисуем текст кнопки
-              drawText(framebuffer, width, x + 20, y + h/2 - 8, text, 0xFF000000);
-          }
-          
-          // Инициализация приложения
-          void appInit() {
+
+          static AppState appState;
+
+          static const char* menuItems[] = {
+              "QUICK BATTLE",
+              "STORY MODE",
+              "TRAINING",
+              "RANKED BATTLE",
+              "SELECT FIGHTER"
+          };
+
+          static void appInit(void) {
               appState.selectedMenu = 0;
               appState.totalMenuItems = 5;
               appState.running = true;
           }
-          
-          // Обновление логики
-          void appUpdate() {
-              hidScanInput();
-              u64 kDown = hidKeysDown(CONTROLLER_P1_AUTO);
+
+          static void appUpdate(PadState* pad) {
+              padUpdate(pad);
+              u64 kDown = padGetButtonsDown(pad);
               
-              // Навигация вверх/вниз
-              if (kDown & KEY_DUP) {
+              if (kDown & HidNpadButton_AnyUp) {
                   appState.selectedMenu--;
                   if (appState.selectedMenu < 0) appState.selectedMenu = appState.totalMenuItems - 1;
               }
-              if (kDown & KEY_DDOWN) {
+              if (kDown & HidNpadButton_AnyDown) {
                   appState.selectedMenu++;
                   if (appState.selectedMenu >= appState.totalMenuItems) appState.selectedMenu = 0;
               }
-              
-              // Выбор пункта меню
-              if (kDown & KEY_A) {
-                  // Здесь можно добавить логику для каждого пункта меню
-                  switch(appState.selectedMenu) {
-                      case 0: // Быстрый бой
-                          break;
-                      case 1: // Стори-мод
-                          break;
-                      case 2: // Тренировка
-                          break;
-                      case 3: // Ранговый бой
-                          break;
-                      case 4: // Выбор бойца
-                          break;
-                  }
+              if (kDown & HidNpadButton_A) {
+                  // Выбор пункта меню
               }
-              
-              // Выход
-              if (kDown & KEY_PLUS) {
+              if (kDown & HidNpadButton_Plus) {
                   appState.running = false;
               }
           }
-          
-          // Отрисовка
-          void appRender(u32* framebuffer, int width, int height) {
-              // Фон
-              drawBackground(framebuffer, width, height);
+
+          static void appRender(u32* fb, int stride) {
+              drawBackground(fb, stride);
               
               // Заголовок
-              drawText(framebuffer, width, 400, 50, "SOUL CLASH ARENA", COLOR_ACCENT);
-              drawText(framebuffer, width, 450, 80, "v5.0 Crimson Dawn", COLOR_TEXT);
+              drawText(fb, stride, 400, 50, "SOUL CLASH ARENA", 0xFFFFD700);
+              drawText(fb, stride, 450, 80, "v5.0 Crimson Dawn", 0xFFFFFFFF);
               
               // Меню
-              const char* menuItems[] = {
-                  "BYSTRY BOY",
-                  "STORI-MOD",
-                  "TRENIROVKA",
-                  "RANGOVY BOY",
-                  "VYBOR BOYTSА"
-              };
-              
               int startY = 200;
-              int buttonHeight = 60;
+              int buttonHeight = 50;
               int buttonWidth = 400;
               int spacing = 20;
               
               for (int i = 0; i < appState.totalMenuItems; i++) {
                   bool selected = (i == appState.selectedMenu);
                   int y = startY + i * (buttonHeight + spacing);
-                  drawButton(framebuffer, width, 400, y, buttonWidth, buttonHeight, menuItems[i], selected);
+                  u32 btnColor = selected ? 0xFFFFD700 : 0xFFE94560;
+                  drawRect(fb, stride, 400, y, buttonWidth, buttonHeight, btnColor);
+                  
+                  // Центрирование текста
+                  int textLen = strlen(menuItems[i]);
+                  int textWidth = textLen * 6;
+                  int textX = 400 + (buttonWidth - textWidth) / 2;
+                  int textY = y + (buttonHeight - 7) / 2;
+                  u32 textColor = selected ? 0xFF000000 : 0xFFFFFFFF;
+                  drawText(fb, stride, textX, textY, menuItems[i], textColor);
               }
               
               // Инструкция
-              drawText(framebuffer, width, 50, 650, "D-Pad: Navigatsiya | A: Vybor | +: Vykhod", COLOR_TEXT);
+              drawText(fb, stride, 50, 650, "D-Pad: Navigate | A: Select | +: Exit", 0xFFFFFFFF);
           }
-          
+
           int main(int argc, char* argv[]) {
-              // Инициализация Switch
-              gfxInitDefault();
-              consoleInit(NULL);
+              // Инициализация контроллера
+              padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+              PadState pad;
+              padInitializeDefault(&pad);
               
-              // Получаем framebuffer
-              u32* framebuffer = gfxGetFramebuffer(NULL, NULL, NULL, NULL);
-              int width = 1280;
-              int height = 720;
+              // Инициализация framebuffer
+              NWindow* win = nwindowGetDefault();
+              FrameBuffer fb;
+              framebufferCreate(&fb, win, 1280, 720, PIXEL_FORMAT_RGBA_8888, 2);
+              framebufferMakeLinear(&fb);
               
-              // Инициализация приложения
               appInit();
               
-              printf("Soul Clash Arena v5.0 Crimson Dawn\n");
-              printf("Nintendo Switch Homebrew\n\n");
-              printf("D-Pad: Navigation\n");
-              printf("A: Select\n");
-              printf("+: Exit\n\n");
-              printf("Starting graphical mode...\n");
-              
-              // Главный цикл
               while (appletMainLoop() && appState.running) {
-                  // Обновление
-                  appUpdate();
+                  appUpdate(&pad);
                   
-                  // Отрисовка
-                  appRender(framebuffer, width, height);
-                  
-                  // Отображение кадра
-                  gfxFlushBuffers();
-                  gfxSwapBuffers();
-                  
-                  // 60 FPS
-                  gfxWaitForVsync();
+                  u32* buf;
+                  u32 stride;
+                  framebufferBegin(&fb, &buf, &stride);
+                  stride /= sizeof(u32);
+                  appRender(buf, stride);
+                  framebufferEnd(&fb);
               }
               
-              // Завершение
-              consoleExit(NULL);
-              gfxExit();
-              
+              framebufferClose(&fb);
               return 0;
           }
           EOF
-          
-          # Простой Makefile
-          cat > Makefile << 'MAKEEOF'
+
+      - name: Create Makefile
+        run: |
+          cat > Makefile << 'EOF'
           #---------------------------------------------------------------------------------
           # Target
           #---------------------------------------------------------------------------------
@@ -226,86 +295,132 @@ jobs:
           BUILD	:=	build
           SOURCES	:=	source
           INCLUDES	:=	include
-          
+          GRAPHICS	:=	gfx
+
           #---------------------------------------------------------------------------------
           # Options
           #---------------------------------------------------------------------------------
           APP_TITLE	:=	Soul Clash Arena
           APP_AUTHOR	:=	Animefre4k
           APP_VERSION	:=	5.0.0
-          
+
           #---------------------------------------------------------------------------------
           ifneq ($(BUILD),$(notdir $(CURDIR)))
           #---------------------------------------------------------------------------------
-          
+
           export OUTPUT	:=	$(CURDIR)/$(TARGET)
           export TOPDIR	:=	$(CURDIR)
-          
-          export VPATH	:=	$(foreach dir,$(SOURCES),$(CURDIR)/$(dir))
-          
+
+          export VPATH	:=	$(foreach dir,$(SOURCES),$(CURDIR)/$(dir)) \
+          			$(foreach dir,$(GRAPHICS),$(CURDIR)/$(dir))
+
           export DEPSDIR	:=	$(CURDIR)/$(BUILD)
-          
+
           CFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
           CPPFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
           SFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
-          
+          BINFILES	:=	$(foreach dir,$(GRAPHICS),$(notdir $(wildcard $(dir)/*.*)))
+
           #---------------------------------------------------------------------------------
           export LD	:=	$(CC)
           #---------------------------------------------------------------------------------
-          
+
+          export OFILES_BIN	:=	$(addsuffix .o,$(BINFILES))
           export OFILES_SRC	:=	$(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o)
-          export OFILES 	:=	$(OFILES_SRC)
-          
+          export OFILES 	:=	$(OFILES_BIN) $(OFILES_SRC)
+          export HFILES_BIN	:=	$(addsuffix .h,$(subst .,_,$(BINFILES)))
+
           export INCLUDE	:=	$(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
+          			$(foreach dir,$(LIBDIRS),-I$(dir)/include) \
           			-I$(CURDIR)/$(BUILD)
-          
+
+          export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib)
+
+          ifeq ($(strip $(ICON)),)
+          	icons := $(wildcard *.jpg)
+          	ifneq (,$(findstring $(TARGET).jpg,$(icons)))
+          		export APP_ICON := $(TOPDIR)/$(TARGET).jpg
+          	else
+          		ifneq (,$(findstring icon.jpg,$(icons)))
+          			export APP_ICON := $(TOPDIR)/icon.jpg
+          		endif
+          	endif
+          else
+          	export APP_ICON := $(TOPDIR)/$(ICON)
+          endif
+
+          ifeq ($(strip $(NO_ICON)),)
+          	export NROFLAGS += --icon=$(APP_ICON)
+          endif
+
+          ifeq ($(strip $(NO_NACP)),)
+          	export NROFLAGS += --nacp=$(CURDIR)/$(TARGET).nacp
+          endif
+
+          ifneq ($(APP_TITLEID),)
+          	export NACPFLAGS += --titleid=$(APP_TITLEID)
+          endif
+
+          ifneq ($(ROMFS),)
+          	export NROFLAGS += --romfsdir=$(CURDIR)/$(ROMFS)
+          endif
+
           .PHONY: $(BUILD) clean all
-          
+
           #---------------------------------------------------------------------------------
           all: $(BUILD)
-          
+
           $(BUILD):
           	@[ -d $@ ] || mkdir -p $@
           	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
-          
+
           #---------------------------------------------------------------------------------
           clean:
           	@echo clean ...
           	@rm -fr $(BUILD) $(TARGET).nro $(TARGET).nacp $(TARGET).elf
-          
+
           #---------------------------------------------------------------------------------
           else
-          
+
           DEPENDS	:=	$(OFILES:.o=.d)
-          
+
           #---------------------------------------------------------------------------------
           # main targets
           #---------------------------------------------------------------------------------
+          ifeq ($(strip $(NO_NACP)),)
           $(OUTPUT).nro	:	$(OUTPUT).elf $(OUTPUT).nacp
-          
+          else
+          $(OUTPUT).nro	:	$(OUTPUT).elf
+          endif
+
           $(OUTPUT).elf	:	$(OFILES)
-          
+
           $(OFILES_SRC)	: $(HFILES_BIN)
-          
+
+          #---------------------------------------------------------------------------------
+          %.bin.o	%_bin.h :	%.bin
+          #---------------------------------------------------------------------------------
+          	@echo $(notdir $<)
+          	@$(bin2o)
+
           -include $(DEPENDS)
-          
+
           #---------------------------------------------------------------------------------------
           endif
           #---------------------------------------------------------------------------------------
-          MAKEEOF
+
+          include $(DEVKITPRO)/libnx/switch_rules
+          EOF
 
       - name: Build NRO
         run: |
-          export DEVKITPRO=/opt/devkitpro
-          export DEVKITARM=${DEVKITPRO}/devkitARM
-          export PATH=${DEVKITPRO}/tools/bin:$PATH
           make
           ls -lh soul-clash-arena.nro
 
       - name: Upload NRO
         uses: actions/upload-artifact@v4
         with:
-          name: soul-clash-arena-switch
+          name: soul-clash-arena-nro
           path: soul-clash-arena.nro
 
       - name: Create Release
@@ -316,7 +431,7 @@ jobs:
           name: Soul Clash Arena Switch v1.0
           files: soul-clash-arena.nro
           body: |
-            ## 🎮 Soul Clash Arena для Nintendo Switch
+            ## Nintendo Switch Homebrew
             
             ### Установка:
             1. Скопируй `soul-clash-arena.nro` в папку `/switch/` на SD карте
@@ -330,11 +445,5 @@ jobs:
             - **D-Pad** - Навигация по меню
             - **A** - Выбор пункта
             - **+** - Выход
-            
-            ### Особенности:
-            - Графический интерфейс
-            - 5 пунктов меню
-            - Плавная анимация 60 FPS
-            - Градиентный фон
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
