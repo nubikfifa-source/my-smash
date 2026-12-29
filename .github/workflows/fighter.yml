@@ -1,4 +1,4 @@
-name: Build Soul Clash Arena Android (Fixed)
+name: Build Soul Clash Arena Android (Deep Fix v5.3)
 
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
       - name: Install Python dependencies
         run: pip install Pillow
 
-      - name: Generate Optimized Assets
+      - name: Generate PoT RGBA Assets
         run: |
           mkdir -p app/src/main/assets
           python3 << 'PYTHONEOF'
@@ -34,22 +34,23 @@ jobs:
           os.makedirs(ASSETS, exist_ok=True)
 
           def create_bg(filename, w, h, c1, c2):
-              img = Image.new('RGB', (w, h))
+              img = Image.new('RGBA', (w, h), (0, 0, 0, 255))
               draw = ImageDraw.Draw(img)
               for y in range(h):
                   r = int(c1[0] + (c2[0] - c1[0]) * (y / h))
                   g = int(c1[1] + (c2[1] - c1[1]) * (y / h))
                   b = int(c1[2] + (c2[2] - c1[2]) * (y / h))
-                  draw.line([(0, y), (w, y)], fill=(r, g, b))
+                  draw.line([(0, y), (w, y)], fill=(r, g, b, 255))
               pixels = img.load()
               for _ in range(w * h // 8):
                   x = random.randint(0, w-1)
                   y = random.randint(0, h-1)
-                  r, g, b = pixels[x, y]
+                  r, g, b, a = pixels[x, y]
                   pixels[x, y] = (
                       max(0, min(255, r + random.randint(-40, 40))),
                       max(0, min(255, g + random.randint(-40, 40))),
-                      max(0, min(255, b + random.randint(-40, 40)))
+                      max(0, min(255, b + random.randint(-40, 40))),
+                      255
                   )
               for _ in range(60):
                   x = random.randint(0, w-1)
@@ -60,44 +61,43 @@ jobs:
                           if dx*dx + dy*dy < radius*radius:
                               nx, ny = x+dx, y+dy
                               if 0 <= nx < w and 0 <= ny < h:
-                                  r, g, b = pixels[nx, ny]
+                                  r, g, b, a = pixels[nx, ny]
                                   alpha = 1 - (dx*dx + dy*dy) / (radius*radius)
                                   pixels[nx, ny] = (
                                       min(255, int(r + 80 * alpha)),
                                       min(255, int(g + 40 * alpha)),
-                                      min(255, int(b + 120 * alpha))
+                                      min(255, int(b + 120 * alpha)),
+                                      255
                                   )
               img = img.filter(ImageFilter.GaussianBlur(radius=2))
               path = os.path.join(ASSETS, filename)
-              # Сохраняем со сжатием и уменьшенным размером для слабых устройств
               img.save(path, "PNG", optimize=True, compress_level=6)
               print(f"OK {filename}: {os.path.getsize(path) / 1024:.2f} KB")
 
-          # Уменьшаем разрешение до 1280x720 для экономии VRAM
-          create_bg("bg_menu.png", 1280, 720, (20, 10, 60), (80, 20, 120))
-          create_bg("bg_darkworld.png", 1280, 720, (10, 0, 30), (40, 0, 80))
-          create_bg("bg_lightcastle.png", 1280, 720, (200, 180, 100), (255, 220, 150))
-          create_bg("bg_underground.png", 1280, 720, (30, 20, 10), (80, 50, 20))
-          create_bg("bg_water.png", 1280, 720, (0, 30, 80), (0, 80, 150))
+          create_bg("bg_menu.png", 1024, 512, (20, 10, 60), (80, 20, 120))
+          create_bg("bg_darkworld.png", 1024, 512, (10, 0, 30), (40, 0, 80))
+          create_bg("bg_lightcastle.png", 1024, 512, (200, 180, 100), (255, 220, 150))
+          create_bg("bg_underground.png", 1024, 512, (30, 20, 10), (80, 50, 20))
+          create_bg("bg_water.png", 1024, 512, (0, 30, 80), (0, 80, 150))
 
           def create_button(filename, w, h, color1, color2):
-              img = Image.new('RGB', (w, h))
+              img = Image.new('RGBA', (w, h), (0, 0, 0, 255))
               draw = ImageDraw.Draw(img)
               for y in range(h):
                   r = int(color1[0] + (color2[0] - color1[0]) * (y / h))
                   g = int(color1[1] + (color2[1] - color1[1]) * (y / h))
                   b = int(color1[2] + (color2[2] - color1[2]) * (y / h))
-                  draw.line([(0, y), (w, y)], fill=(r, g, b))
-              draw.rectangle([0, 0, w-1, h-1], outline=(255, 255, 255), width=5)
+                  draw.line([(0, y), (w, y)], fill=(r, g, b, 255))
+              draw.rectangle([0, 0, w-1, h-1], outline=(255, 255, 255, 255), width=5)
               path = os.path.join(ASSETS, filename)
               img.save(path, "PNG", optimize=True, compress_level=6)
               print(f"OK {filename}: {os.path.getsize(path) / 1024:.2f} KB")
 
-          create_button("btn_play.png", 600, 150, (220, 50, 50), (150, 20, 20))
-          create_button("btn_story.png", 600, 150, (100, 50, 200), (50, 20, 150))
-          create_button("btn_training.png", 600, 150, (50, 180, 100), (20, 100, 50))
-          create_button("btn_ranked.png", 600, 150, (50, 100, 220), (20, 50, 150))
-          create_button("btn_select.png", 600, 150, (200, 150, 50), (150, 100, 20))
+          create_button("btn_play.png", 512, 128, (220, 50, 50), (150, 20, 20))
+          create_button("btn_story.png", 512, 128, (100, 50, 200), (50, 20, 150))
+          create_button("btn_training.png", 512, 128, (50, 180, 100), (20, 100, 50))
+          create_button("btn_ranked.png", 512, 128, (50, 100, 220), (20, 50, 150))
+          create_button("btn_select.png", 512, 128, (200, 150, 50), (150, 100, 20))
 
           def create_wav(filename, freq, duration, volume=0.5):
               sample_rate = 44100
@@ -172,7 +172,7 @@ jobs:
               defaultConfig {
                   applicationId "com.soulclash.arena"
                   minSdkVersion 24; targetSdkVersion 34
-                  versionCode 51; versionName "5.1-Fixed"
+                  versionCode 53; versionName "5.3-FinalFix"
                   ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
               }
               buildTypes { debug { minifyEnabled false } }
@@ -202,7 +202,7 @@ jobs:
           </manifest>
           EOF
 
-          # AndroidLauncher - ИСПРАВЛЕНО: Gdx.files.local вместо external
+          # AndroidLauncher - ИСПРАВЛЕНО: убран killProcess
           cat > app/src/main/java/com/soulclash/arena/AndroidLauncher.java << 'JAVAEOF'
           package com.soulclash.arena;
           import android.os.Bundle;
@@ -217,18 +217,21 @@ jobs:
                   super.onCreate(savedInstanceState);
                   Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
                       try {
-                          // ИСПРАВЛЕНО: используем local storage для crash_log
                           FileHandle logFile = Gdx.files.local("crash_log.txt");
                           String error = "CRASH: " + throwable.getClass().getSimpleName() + "\n" +
                                          throwable.getMessage() + "\n" +
                                          android.util.Log.getStackTraceString(throwable);
                           logFile.writeString(error, false);
                       } catch (Exception e) { e.printStackTrace(); }
-                      android.os.Process.killProcess(android.os.Process.myPid());
+                      // ИСПРАВЛЕНО: убран killProcess, чтобы CrashScreen мог отобразиться
                   });
                   AndroidApplicationConfiguration config = new AndroidApplicationConfiguration();
                   config.useImmersiveMode = true;
-                  initialize(new SoulClashGame(), config);
+                  try {
+                      initialize(new SoulClashGame(), config);
+                  } catch (Throwable t) {
+                      android.widget.Toast.makeText(this, "Init failed: " + t.toString(), android.widget.Toast.LENGTH_LONG).show();
+                  }
               }
           }
           JAVAEOF
@@ -257,7 +260,7 @@ jobs:
               
               public static String getName(String id) {
                   for (String[] c : CHARACTERS) if (c[0].equals(id)) return c[1];
-                  return "Neizvestny";
+                  return "Unknown";
               }
               public static String getDesc(String id) {
                   for (String[] c : CHARACTERS) if (c[0].equals(id)) return c[2];
@@ -296,7 +299,7 @@ jobs:
           }
           JAVAEOF
 
-          # SaveManager - ИСПРАВЛЕНО: Gdx.files.local вместо external
+          # SaveManager
           cat > app/src/main/java/com/soulclash/arena/systems/SaveManager.java << 'JAVAEOF'
           package com.soulclash.arena.systems;
           import com.badlogic.gdx.Gdx;
@@ -317,7 +320,6 @@ jobs:
               public void createBackup() {
                   try {
                       String ts = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault()).format(new Date());
-                      // ИСПРАВЛЕНО: используем local storage для бекапов
                       FileHandle backup = Gdx.files.local("backups/save_" + ts + ".bak");
                       StringBuilder data = new StringBuilder();
                       data.append("trophies=").append(getTrophies()).append("\n");
@@ -366,7 +368,7 @@ jobs:
           }
           JAVAEOF
 
-          # SoulClashGame - ИСПРАВЛЕНО: пошаговая загрузка без heavy_asset_bank.dat
+          # SoulClashGame
           cat > app/src/main/java/com/soulclash/arena/SoulClashGame.java << 'JAVAEOF'
           package com.soulclash.arena;
           import com.badlogic.gdx.Game;
@@ -376,6 +378,7 @@ jobs:
           import com.badlogic.gdx.graphics.g2d.SpriteBatch;
           import com.badlogic.gdx.audio.Sound;
           import com.soulclash.arena.screens.LoadingScreen;
+          import com.soulclash.arena.screens.CrashScreen;
           import com.soulclash.arena.systems.SaveManager;
           import com.soulclash.arena.systems.CharacterData;
           
@@ -383,60 +386,79 @@ jobs:
               public SpriteBatch batch;
               public Texture bgMenu, bgDark, bgLight, bgUnderground, bgWater;
               public Texture btnPlay, btnStory, btnTraining, btnRanked, btnSelect;
+              public Texture whitePixel;
               public Sound sfxClick, sfxHit, sfxVictory, sfxSpecial;
               public SaveManager saveManager;
               public Texture[] characterSprites;
               public float loadProgress = 0f;
-              public String loadStatus = "Initsializatsiya...";
+              public String loadStatus = "Init...";
               
-              // Очередь загрузки ассетов
               private int loadStep = 0;
-              private static final int TOTAL_STEPS = 15;
+              private static final int TOTAL_STEPS = 22;
               
               @Override
               public void create() {
-                  batch = new SpriteBatch();
-                  saveManager = new SaveManager();
-                  setScreen(new LoadingScreen(this));
+                  try {
+                      batch = new SpriteBatch();
+                      saveManager = new SaveManager();
+                      
+                      Pixmap pm = new Pixmap(4, 4, Pixmap.Format.RGBA8888);
+                      pm.setColor(1f, 1f, 1f, 1f);
+                      pm.fill();
+                      whitePixel = new Texture(pm);
+                      pm.dispose();
+                      
+                      setScreen(new LoadingScreen(this));
+                  } catch (Throwable t) {
+                      setScreen(new CrashScreen(this, t));
+                  }
               }
               
-              // ИСПРАВЛЕНО: загружаем по одному ассету за вызов render()
               public boolean loadOneAsset() {
-                  switch (loadStep) {
-                      case 0: loadStatus = "Zagruzka menu..."; bgMenu = loadTexSafe("bg_menu.png", 1280, 720, 0.1f, 0.1f, 0.2f); break;
-                      case 1: loadStatus = "Zagruzka kart..."; bgDark = loadTexSafe("bg_darkworld.png", 1280, 720, 0.05f, 0.0f, 0.15f); break;
-                      case 2: bgLight = loadTexSafe("bg_lightcastle.png", 1280, 720, 0.8f, 0.7f, 0.4f); break;
-                      case 3: bgUnderground = loadTexSafe("bg_underground.png", 1280, 720, 0.15f, 0.1f, 0.05f); break;
-                      case 4: bgWater = loadTexSafe("bg_water.png", 1280, 720, 0.0f, 0.15f, 0.4f); break;
-                      case 5: loadStatus = "Zagruzka knopok..."; btnPlay = loadTexSafe("btn_play.png", 600, 150, 0.8f, 0.2f, 0.2f); break;
-                      case 6: btnStory = loadTexSafe("btn_story.png", 600, 150, 0.4f, 0.2f, 0.8f); break;
-                      case 7: btnTraining = loadTexSafe("btn_training.png", 600, 150, 0.2f, 0.7f, 0.4f); break;
-                      case 8: btnRanked = loadTexSafe("btn_ranked.png", 600, 150, 0.2f, 0.4f, 0.8f); break;
-                      case 9: btnSelect = loadTexSafe("btn_select.png", 600, 150, 0.8f, 0.6f, 0.2f); break;
-                      case 10: loadStatus = "Zagruzka zvukov..."; sfxClick = loadSoundSafe("sfx_click.wav"); break;
-                      case 11: sfxHit = loadSoundSafe("sfx_hit.wav"); break;
-                      case 12: sfxVictory = loadSoundSafe("sfx_victory.wav"); break;
-                      case 13: sfxSpecial = loadSoundSafe("sfx_special.wav"); break;
-                      case 14: loadStatus = "Generatsiya personazhey..."; generateAllCharacters(); break;
-                      default: 
-                          loadProgress = 1.0f;
-                          loadStatus = "Gotovo!";
-                          return true;
+                  try {
+                      switch (loadStep) {
+                          case 0: loadStatus = "Loading menu bg..."; bgMenu = loadTexSafe("bg_menu.png", 1024, 512, 0.1f, 0.1f, 0.2f); break;
+                          case 1: loadStatus = "Loading dark bg..."; bgDark = loadTexSafe("bg_darkworld.png", 1024, 512, 0.05f, 0.0f, 0.15f); break;
+                          case 2: loadStatus = "Loading light bg..."; bgLight = loadTexSafe("bg_lightcastle.png", 1024, 512, 0.8f, 0.7f, 0.4f); break;
+                          case 3: loadStatus = "Loading underground bg..."; bgUnderground = loadTexSafe("bg_underground.png", 1024, 512, 0.15f, 0.1f, 0.05f); break;
+                          case 4: loadStatus = "Loading water bg..."; bgWater = loadTexSafe("bg_water.png", 1024, 512, 0.0f, 0.15f, 0.4f); break;
+                          case 5: loadStatus = "Loading buttons..."; btnPlay = loadTexSafe("btn_play.png", 512, 128, 0.8f, 0.2f, 0.2f); break;
+                          case 6: btnStory = loadTexSafe("btn_story.png", 512, 128, 0.4f, 0.2f, 0.8f); break;
+                          case 7: btnTraining = loadTexSafe("btn_training.png", 512, 128, 0.2f, 0.7f, 0.4f); break;
+                          case 8: btnRanked = loadTexSafe("btn_ranked.png", 512, 128, 0.2f, 0.4f, 0.8f); break;
+                          case 9: btnSelect = loadTexSafe("btn_select.png", 512, 128, 0.8f, 0.6f, 0.2f); break;
+                          case 10: loadStatus = "Loading sounds..."; sfxClick = loadSoundSafe("sfx_click.wav"); break;
+                          case 11: sfxHit = loadSoundSafe("sfx_hit.wav"); break;
+                          case 12: sfxVictory = loadSoundSafe("sfx_victory.wav"); break;
+                          case 13: sfxSpecial = loadSoundSafe("sfx_special.wav"); break;
+                          case 14: loadStatus = "Generating char 1/7..."; characterSprites = new Texture[7]; characterSprites[0] = generateCharacter(0); break;
+                          case 15: loadStatus = "Generating char 2/7..."; characterSprites[1] = generateCharacter(1); break;
+                          case 16: loadStatus = "Generating char 3/7..."; characterSprites[2] = generateCharacter(2); break;
+                          case 17: loadStatus = "Generating char 4/7..."; characterSprites[3] = generateCharacter(3); break;
+                          case 18: loadStatus = "Generating char 5/7..."; characterSprites[4] = generateCharacter(4); break;
+                          case 19: loadStatus = "Generating char 6/7..."; characterSprites[5] = generateCharacter(5); break;
+                          case 20: loadStatus = "Generating char 7/7..."; characterSprites[6] = generateCharacter(6); break;
+                          default: 
+                              loadProgress = 1.0f;
+                              loadStatus = "Done!";
+                              return true;
+                      }
+                      loadStep++;
+                      loadProgress = (float) loadStep / TOTAL_STEPS;
+                      return false;
+                  } catch (Throwable t) {
+                      Gdx.app.error("LOAD", "Step " + loadStep + " failed: " + t.toString());
+                      setScreen(new CrashScreen(this, t));
+                      return true;
                   }
-                  loadStep++;
-                  loadProgress = (float) loadStep / TOTAL_STEPS;
-                  return false;
               }
               
-              private void generateAllCharacters() {
-                  characterSprites = new Texture[CharacterData.CHARACTERS.length];
-                  for (int i = 0; i < CharacterData.CHARACTERS.length; i++) {
-                      String id = CharacterData.CHARACTERS[i][0];
-                      int[] color = CharacterData.getColor(id);
-                      int[] accent = CharacterData.getAccent(id);
-                      String weapon = CharacterData.getWeapon(id);
-                      characterSprites[i] = generateCharacterSprite(color, accent, weapon, id.equals("famm_soul"));
-                  }
+              private Texture generateCharacter(int idx) {
+                  String id = CharacterData.CHARACTERS[idx][0];
+                  int[] color = CharacterData.getColor(id);
+                  int[] accent = CharacterData.getAccent(id);
+                  String weapon = CharacterData.getWeapon(id);
+                  return generateCharacterSprite(color, accent, weapon, id.equals("famm_soul"));
               }
               
               private Texture generateCharacterSprite(int[] color, int[] accent, String weapon, boolean isLegendary) {
@@ -513,11 +535,15 @@ jobs:
               
               private Texture loadTexSafe(String path, int w, int h, float r, float g, float b) {
                   try {
+                      if (!Gdx.files.internal(path).exists()) {
+                          Gdx.app.error("ASSET", path + " NOT FOUND");
+                          throw new RuntimeException("Asset missing: " + path);
+                      }
                       Texture t = new Texture(Gdx.files.internal(path));
                       Gdx.app.log("ASSET", "Loaded: " + path);
                       return t;
                   } catch (Exception e) {
-                      Gdx.app.error("ASSET", path + " MISSING");
+                      Gdx.app.error("ASSET", path + " failed: " + e.getMessage());
                       Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
                       pm.setColor(r, g, b, 1f); pm.fill();
                       pm.setColor(1f, 0f, 0f, 1f); pm.drawRectangle(0, 0, w, h);
@@ -528,19 +554,23 @@ jobs:
               }
               
               private Sound loadSoundSafe(String path) {
-                  try { 
+                  try {
+                      if (!Gdx.files.internal(path).exists()) {
+                          Gdx.app.error("SOUND", path + " NOT FOUND");
+                          return null;
+                      }
                       Sound s = Gdx.audio.newSound(Gdx.files.internal(path));
-                      Gdx.app.log("ASSET", "Loaded: " + path);
+                      Gdx.app.log("SOUND", "Loaded: " + path);
                       return s;
                   } catch (Exception e) { 
-                      Gdx.app.error("ASSET", path + " MISSING"); 
+                      Gdx.app.error("SOUND", path + " failed: " + e.getMessage()); 
                       return null; 
                   }
               }
               
               @Override public void render() { super.render(); }
               @Override public void dispose() {
-                  batch.dispose();
+                  if (batch != null) batch.dispose();
                   if(bgMenu != null) bgMenu.dispose();
                   if(bgDark != null) bgDark.dispose();
                   if(bgLight != null) bgLight.dispose();
@@ -551,6 +581,7 @@ jobs:
                   if(btnTraining != null) btnTraining.dispose();
                   if(btnRanked != null) btnRanked.dispose();
                   if(btnSelect != null) btnSelect.dispose();
+                  if(whitePixel != null) whitePixel.dispose();
                   if(sfxClick != null) sfxClick.dispose();
                   if(sfxHit != null) sfxHit.dispose();
                   if(sfxVictory != null) sfxVictory.dispose();
@@ -560,7 +591,84 @@ jobs:
           }
           JAVAEOF
 
-          # LoadingScreen - ИСПРАВЛЕНО: пошаговая загрузка в render()
+          # CrashScreen
+          cat > app/src/main/java/com/soulclash/arena/screens/CrashScreen.java << 'JAVAEOF'
+          package com.soulclash.arena.screens;
+          import com.badlogic.gdx.Gdx;
+          import com.badlogic.gdx.Screen;
+          import com.badlogic.gdx.graphics.GL20;
+          import com.badlogic.gdx.graphics.g2d.BitmapFont;
+          import com.badlogic.gdx.graphics.g2d.GlyphLayout;
+          import com.soulclash.arena.SoulClashGame;
+          
+          public class CrashScreen implements Screen {
+              private final SoulClashGame game;
+              private final Throwable error;
+              private BitmapFont font;
+              private GlyphLayout layout;
+              
+              public CrashScreen(SoulClashGame game, Throwable error) {
+                  this.game = game;
+                  this.error = error;
+                  font = new BitmapFont();
+                  font.getData().setScale(1.5f);
+                  layout = new GlyphLayout();
+              }
+              
+              @Override public void show() {}
+              
+              @Override
+              public void render(float delta) {
+                  Gdx.gl.glClearColor(0.6f, 0.0f, 0.0f, 1f);
+                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+                  
+                  game.batch.begin();
+                  float cx = Gdx.graphics.getWidth() / 2f;
+                  float cy = Gdx.graphics.getHeight() / 2f;
+                  
+                  font.setColor(1f, 1f, 1f, 1f);
+                  layout.setText(font, "CRASH DETECTED");
+                  font.draw(game.batch, layout, cx - layout.width/2, cy + 200);
+                  
+                  font.getData().setScale(1.2f);
+                  String errType = error.getClass().getSimpleName();
+                  String errMsg = error.getMessage() != null ? error.getMessage() : "no message";
+                  String firstLine = errType + ": " + errMsg;
+                  layout.setText(font, firstLine);
+                  font.draw(game.batch, layout, cx - layout.width/2, cy + 100);
+                  
+                  font.getData().setScale(0.9f);
+                  StackTraceElement[] stack = error.getStackTrace();
+                  StringBuilder sb = new StringBuilder();
+                  int lines = 0;
+                  for (StackTraceElement el : stack) {
+                      String line = "  at " + el.toString();
+                      sb.append(line).append("\n");
+                      lines++;
+                      if (lines >= 8) break;
+                  }
+                  layout.setText(font, sb.toString());
+                  font.draw(game.batch, layout, 50, cy - 50);
+                  
+                  font.getData().setScale(1.2f);
+                  layout.setText(font, "Tap to exit");
+                  font.draw(game.batch, layout, cx - layout.width/2, 100);
+                  game.batch.end();
+                  
+                  if (Gdx.input.justTouched()) {
+                      Gdx.app.exit();
+                  }
+              }
+              
+              @Override public void resize(int w, int h) {}
+              @Override public void pause() {}
+              @Override public void resume() {}
+              @Override public void hide() {}
+              @Override public void dispose() { font.dispose(); }
+          }
+          JAVAEOF
+
+          # LoadingScreen
           cat > app/src/main/java/com/soulclash/arena/screens/LoadingScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
@@ -589,8 +697,13 @@ jobs:
                   Gdx.gl.glClearColor(0.05f, 0.05f, 0.1f, 1);
                   Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
                   
-                  // ИСПРАВЛЕНО: загружаем только один ассет за кадр
-                  boolean done = game.loadOneAsset();
+                  boolean done = false;
+                  try {
+                      done = game.loadOneAsset();
+                  } catch (Throwable t) {
+                      game.setScreen(new CrashScreen(game, t));
+                      return;
+                  }
                   
                   game.batch.begin();
                   float cx = Gdx.graphics.getWidth() / 2f;
@@ -602,7 +715,7 @@ jobs:
                   
                   font.getData().setScale(1.5f);
                   font.setColor(1f, 1f, 1f, 1f);
-                  layout.setText(font, "v5.1 Fixed");
+                  layout.setText(font, "v5.3 FinalFix");
                   font.draw(game.batch, layout, cx - layout.width/2, cy + 150);
                   
                   font.getData().setScale(2f);
@@ -612,9 +725,9 @@ jobs:
                   float barW = 600, barH = 40;
                   float barX = cx - barW/2, barY = cy - 100;
                   game.batch.setColor(0.3f, 0.3f, 0.3f, 1f);
-                  game.batch.draw(game.btnPlay != null ? game.btnPlay : game.bgMenu, barX, barY, barW, barH);
+                  game.batch.draw(game.whitePixel, barX, barY, barW, barH);
                   game.batch.setColor(1f, 0.84f, 0f, 1f);
-                  game.batch.draw(game.btnPlay != null ? game.btnPlay : game.bgMenu, barX, barY, barW * game.loadProgress, barH);
+                  game.batch.draw(game.whitePixel, barX, barY, barW * game.loadProgress, barH);
                   game.batch.setColor(1f, 1f, 1f, 1f);
                   
                   font.getData().setScale(1.5f);
@@ -622,7 +735,6 @@ jobs:
                   font.draw(game.batch, layout, cx - layout.width/2, barY - 50);
                   game.batch.end();
                   
-                  // Переходим в меню только когда все ассеты загружены
                   if (done) game.setScreen(new MainMenuScreen(game));
               }
               
@@ -634,7 +746,7 @@ jobs:
           }
           JAVAEOF
 
-          # MainMenuScreen - ИСПРАВЛЕНО: ранговый бой запускает BattleScreen
+          # MainMenuScreen
           cat > app/src/main/java/com/soulclash/arena/screens/MainMenuScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
@@ -660,61 +772,66 @@ jobs:
               
               @Override
               public void render(float delta) {
-                  Gdx.gl.glClearColor(0, 0, 0, 1);
-                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
-                  
-                  game.batch.begin();
-                  game.batch.draw(game.bgMenu, 0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
-                  
-                  float cx = Gdx.graphics.getWidth() / 2f;
-                  float cy = Gdx.graphics.getHeight() / 2f;
-                  
-                  game.batch.draw(game.btnPlay, cx - 300, cy + 200, 600, 120);
-                  game.batch.draw(game.btnStory, cx - 300, cy + 60, 600, 120);
-                  game.batch.draw(game.btnTraining, cx - 300, cy - 80, 600, 120);
-                  game.batch.draw(game.btnRanked, cx - 300, cy - 220, 600, 120);
-                  game.batch.draw(game.btnSelect, cx - 300, cy - 360, 600, 120);
-                  
-                  font.setColor(1f, 1f, 1f, 1f);
-                  layout.setText(font, "BYSTRY BOY");
-                  font.draw(game.batch, layout, cx - layout.width/2, cy + 260);
-                  layout.setText(font, "STORI-MOD");
-                  font.draw(game.batch, layout, cx - layout.width/2, cy + 120);
-                  layout.setText(font, "TRENIROVKA");
-                  font.draw(game.batch, layout, cx - layout.width/2, cy - 20);
-                  layout.setText(font, "RANGOVY BOY");
-                  font.draw(game.batch, layout, cx - layout.width/2, cy - 160);
-                  layout.setText(font, "VYBOR BOYTSА");
-                  font.draw(game.batch, layout, cx - layout.width/2, cy - 300);
-                  
-                  font.getData().setScale(1.3f);
-                  layout.setText(font, "Kubki: " + game.saveManager.getTrophies() + " | Rang: " + game.saveManager.getRank());
-                  font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 80);
-                  layout.setText(font, "Pobedy: " + game.saveManager.getWins());
-                  font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 130);
-                  layout.setText(font, "Syuzhet: Glava " + (game.saveManager.getStoryProgress() + 1) + "/4");
-                  font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 180);
-                  
-                  game.batch.end();
-                  
-                  if (Gdx.input.justTouched()) {
-                      float x = Gdx.input.getX();
-                      float y = Gdx.graphics.getHeight() - Gdx.input.getY();
-                      if (x > cx - 300 && x < cx + 300) {
-                          if (game.sfxClick != null) game.sfxClick.play();
-                          if (y > cy + 200 && y < cy + 320) {
-                              game.setScreen(new BattleScreen(game, "quick", null));
-                          } else if (y > cy + 60 && y < cy + 180) {
-                              game.setScreen(new StoryScreen(game));
-                          } else if (y > cy - 80 && y < cy + 40) {
-                              game.setScreen(new BattleScreen(game, "training", null));
-                          } else if (y > cy - 220 && y < cy - 100) {
-                              // ИСПРАВЛЕНО: запускаем реальный ранговый бой вместо начисления кубков
-                              game.setScreen(new BattleScreen(game, "ranked", null));
-                          } else if (y > cy - 360 && y < cy - 240) {
-                              game.setScreen(new CharacterSelectScreen(game));
+                  try {
+                      Gdx.gl.glClearColor(0, 0, 0, 1);
+                      Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+                      
+                      game.batch.begin();
+                      game.batch.draw(game.bgMenu, 0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+                      
+                      float cx = Gdx.graphics.getWidth() / 2f;
+                      float cy = Gdx.graphics.getHeight() / 2f;
+                      
+                      float bw = 500, bh = 100;
+                      game.batch.draw(game.btnPlay, cx - bw/2, cy + 200, bw, bh);
+                      game.batch.draw(game.btnStory, cx - bw/2, cy + 80, bw, bh);
+                      game.batch.draw(game.btnTraining, cx - bw/2, cy - 40, bw, bh);
+                      game.batch.draw(game.btnRanked, cx - bw/2, cy - 160, bw, bh);
+                      game.batch.draw(game.btnSelect, cx - bw/2, cy - 280, bw, bh);
+                      
+                      font.setColor(1f, 1f, 1f, 1f);
+                      font.getData().setScale(1.5f);
+                      layout.setText(font, "QUICK BATTLE");
+                      font.draw(game.batch, layout, cx - layout.width/2, cy + 250);
+                      layout.setText(font, "STORY MODE");
+                      font.draw(game.batch, layout, cx - layout.width/2, cy + 130);
+                      layout.setText(font, "TRAINING");
+                      font.draw(game.batch, layout, cx - layout.width/2, cy + 10);
+                      layout.setText(font, "RANKED BATTLE");
+                      font.draw(game.batch, layout, cx - layout.width/2, cy - 110);
+                      layout.setText(font, "SELECT FIGHTER");
+                      font.draw(game.batch, layout, cx - layout.width/2, cy - 230);
+                      
+                      font.getData().setScale(1.2f);
+                      layout.setText(font, "Trophies: " + game.saveManager.getTrophies() + " | Rank: " + game.saveManager.getRank());
+                      font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 50);
+                      layout.setText(font, "Wins: " + game.saveManager.getWins());
+                      font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 90);
+                      layout.setText(font, "Story: Chapter " + (game.saveManager.getStoryProgress() + 1) + "/4");
+                      font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 130);
+                      
+                      game.batch.end();
+                      
+                      if (Gdx.input.justTouched()) {
+                          float x = Gdx.input.getX();
+                          float y = Gdx.graphics.getHeight() - Gdx.input.getY();
+                          if (x > cx - bw/2 && x < cx + bw/2) {
+                              if (game.sfxClick != null) game.sfxClick.play();
+                              if (y > cy + 200 && y < cy + 200 + bh) {
+                                  game.setScreen(new BattleScreen(game, "quick", null));
+                              } else if (y > cy + 80 && y < cy + 80 + bh) {
+                                  game.setScreen(new StoryScreen(game));
+                              } else if (y > cy - 40 && y < cy - 40 + bh) {
+                                  game.setScreen(new BattleScreen(game, "training", null));
+                              } else if (y > cy - 160 && y < cy - 160 + bh) {
+                                  game.setScreen(new BattleScreen(game, "ranked", null));
+                              } else if (y > cy - 280 && y < cy - 280 + bh) {
+                                  game.setScreen(new CharacterSelectScreen(game));
+                              }
                           }
                       }
+                  } catch (Throwable t) {
+                      game.setScreen(new CrashScreen(game, t));
                   }
               }
               @Override public void resize(int w, int h) {}
@@ -754,74 +871,80 @@ jobs:
               
               @Override
               public void render(float delta) {
-                  Gdx.gl.glClearColor(0.1f, 0.05f, 0.2f, 1);
-                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
-                  
-                  game.batch.begin();
-                  float cx = Gdx.graphics.getWidth() / 2f;
-                  float cy = Gdx.graphics.getHeight() / 2f;
-                  
-                  font.setColor(1f, 0.84f, 0f, 1f);
-                  font.getData().setScale(2.5f);
-                  layout.setText(font, "VYBOR BOYTSА");
-                  font.draw(game.batch, layout, cx - layout.width/2, Gdx.graphics.getHeight() - 80);
-                  
-                  float startX = cx - 384;
-                  for (int i = 0; i < CharacterData.CHARACTERS.length; i++) {
-                      float x = startX + (i % 4) * 200;
-                      float y = cy - 100 - (i / 4) * 200;
-                      boolean unlocked = game.saveManager.isCharUnlocked(CharacterData.CHARACTERS[i][0]);
+                  try {
+                      Gdx.gl.glClearColor(0.1f, 0.05f, 0.2f, 1);
+                      Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
                       
-                      if (i == selectedIndex && unlocked) game.batch.setColor(1f, 1f, 0.5f, 1f);
-                      else if (unlocked) game.batch.setColor(1f, 1f, 1f, 1f);
-                      else game.batch.setColor(0.4f, 0.4f, 0.4f, 1f);
+                      game.batch.begin();
+                      float cx = Gdx.graphics.getWidth() / 2f;
+                      float cy = Gdx.graphics.getHeight() / 2f;
                       
-                      game.batch.draw(game.characterSprites[i], x, y, 128, 128);
+                      font.setColor(1f, 0.84f, 0f, 1f);
+                      font.getData().setScale(2.5f);
+                      layout.setText(font, "SELECT FIGHTER");
+                      font.draw(game.batch, layout, cx - layout.width/2, Gdx.graphics.getHeight() - 80);
                       
-                      font.getData().setScale(1.3f);
-                      font.setColor(1f, 1f, 1f, 1f);
-                      String name = unlocked ? CharacterData.getName(CharacterData.CHARACTERS[i][0]) : "???";
-                      layout.setText(font, name);
-                      font.draw(game.batch, layout, x + 64 - layout.width/2, y - 30);
-                      
-                      if (!unlocked) {
-                          font.getData().setScale(1f);
-                          layout.setText(font, "ZAKRYT");
-                          font.draw(game.batch, layout, x + 64 - layout.width/2, y + 64);
-                      }
-                  }
-                  
-                  game.batch.setColor(1f, 1f, 1f, 1f);
-                  font.getData().setScale(1.5f);
-                  if (game.saveManager.isCharUnlocked(CharacterData.CHARACTERS[selectedIndex][0])) {
-                      layout.setText(font, CharacterData.getDesc(CharacterData.CHARACTERS[selectedIndex][0]));
-                      font.draw(game.batch, layout, cx - layout.width/2, 150);
-                  }
-                  
-                  layout.setText(font, "Tap po personazhu | Nazad: tap sverhu");
-                  font.draw(game.batch, layout, cx - layout.width/2, 80);
-                  game.batch.end();
-                  
-                  if (Gdx.input.justTouched()) {
-                      float x = Gdx.input.getX();
-                      float y = Gdx.graphics.getHeight() - Gdx.input.getY();
-                      if (y < Gdx.graphics.getHeight() - 150) {
-                          for (int i = 0; i < CharacterData.CHARACTERS.length; i++) {
-                              float charX = startX + (i % 4) * 200;
-                              float charY = cy - 100 - (i / 4) * 200;
-                              if (x > charX && x < charX + 128 && y > charY && y < charY + 128) {
-                                  if (game.saveManager.isCharUnlocked(CharacterData.CHARACTERS[i][0])) {
-                                      if(game.sfxClick != null) game.sfxClick.play();
-                                      selectedIndex = i;
-                                      game.saveManager.setBrawler(CharacterData.CHARACTERS[i][0]);
-                                  }
-                                  break;
-                              }
+                      float startX = cx - 384;
+                      for (int i = 0; i < CharacterData.CHARACTERS.length; i++) {
+                          float x = startX + (i % 4) * 200;
+                          float y = cy - 100 - (i / 4) * 200;
+                          boolean unlocked = game.saveManager.isCharUnlocked(CharacterData.CHARACTERS[i][0]);
+                          
+                          if (i == selectedIndex && unlocked) game.batch.setColor(1f, 1f, 0.5f, 1f);
+                          else if (unlocked) game.batch.setColor(1f, 1f, 1f, 1f);
+                          else game.batch.setColor(0.4f, 0.4f, 0.4f, 1f);
+                          
+                          if (game.characterSprites[i] != null) {
+                              game.batch.draw(game.characterSprites[i], x, y, 128, 128);
                           }
-                      } else {
-                          if(game.sfxClick != null) game.sfxClick.play();
-                          game.setScreen(new MainMenuScreen(game));
+                          
+                          font.getData().setScale(1.2f);
+                          font.setColor(1f, 1f, 1f, 1f);
+                          String name = unlocked ? CharacterData.getName(CharacterData.CHARACTERS[i][0]) : "???";
+                          layout.setText(font, name);
+                          font.draw(game.batch, layout, x + 64 - layout.width/2, y - 30);
+                          
+                          if (!unlocked) {
+                              font.getData().setScale(1f);
+                              layout.setText(font, "LOCKED");
+                              font.draw(game.batch, layout, x + 64 - layout.width/2, y + 64);
+                          }
                       }
+                      
+                      game.batch.setColor(1f, 1f, 1f, 1f);
+                      font.getData().setScale(1.3f);
+                      if (game.saveManager.isCharUnlocked(CharacterData.CHARACTERS[selectedIndex][0])) {
+                          layout.setText(font, CharacterData.getDesc(CharacterData.CHARACTERS[selectedIndex][0]));
+                          font.draw(game.batch, layout, cx - layout.width/2, 150);
+                      }
+                      
+                      layout.setText(font, "Tap character | Tap top to go back");
+                      font.draw(game.batch, layout, cx - layout.width/2, 80);
+                      game.batch.end();
+                      
+                      if (Gdx.input.justTouched()) {
+                          float x = Gdx.input.getX();
+                          float y = Gdx.graphics.getHeight() - Gdx.input.getY();
+                          if (y < Gdx.graphics.getHeight() - 150) {
+                              for (int i = 0; i < CharacterData.CHARACTERS.length; i++) {
+                                  float charX = startX + (i % 4) * 200;
+                                  float charY = cy - 100 - (i / 4) * 200;
+                                  if (x > charX && x < charX + 128 && y > charY && y < charY + 128) {
+                                      if (game.saveManager.isCharUnlocked(CharacterData.CHARACTERS[i][0])) {
+                                          if(game.sfxClick != null) game.sfxClick.play();
+                                          selectedIndex = i;
+                                          game.saveManager.setBrawler(CharacterData.CHARACTERS[i][0]);
+                                      }
+                                      break;
+                                  }
+                              }
+                          } else {
+                              if(game.sfxClick != null) game.sfxClick.play();
+                              game.setScreen(new MainMenuScreen(game));
+                          }
+                      }
+                  } catch (Throwable t) {
+                      game.setScreen(new CrashScreen(game, t));
                   }
               }
               @Override public void resize(int w, int h) {}
@@ -859,67 +982,71 @@ jobs:
               
               @Override
               public void render(float delta) {
-                  Gdx.gl.glClearColor(0.05f, 0.02f, 0.1f, 1);
-                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
-                  
-                  game.batch.begin();
-                  float cx = Gdx.graphics.getWidth() / 2f;
-                  float cy = Gdx.graphics.getHeight() / 2f;
-                  
-                  font.setColor(1f, 0.84f, 0f, 1f);
-                  font.getData().setScale(2.5f);
-                  layout.setText(font, "STORI-MOD");
-                  font.draw(game.batch, layout, cx - layout.width/2, Gdx.graphics.getHeight() - 80);
-                  
-                  font.getData().setScale(1.8f);
-                  for (int i = 0; i < CharacterData.STORY_CHAPTERS.length; i++) {
-                      String[] ch = CharacterData.STORY_CHAPTERS[i];
-                      float y = cy + 200 - i * 150;
-                      boolean completed = i < game.saveManager.getStoryProgress();
-                      boolean current = i == game.saveManager.getStoryProgress();
+                  try {
+                      Gdx.gl.glClearColor(0.05f, 0.02f, 0.1f, 1);
+                      Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
                       
-                      if (completed) game.batch.setColor(0.3f, 0.8f, 0.3f, 1f);
-                      else if (current) game.batch.setColor(1f, 1f, 0.5f, 1f);
-                      else game.batch.setColor(0.5f, 0.5f, 0.5f, 1f);
+                      game.batch.begin();
+                      float cx = Gdx.graphics.getWidth() / 2f;
+                      float cy = Gdx.graphics.getHeight() / 2f;
                       
-                      game.batch.draw(game.btnPlay, cx - 400, y - 50, 800, 100);
+                      font.setColor(1f, 0.84f, 0f, 1f);
+                      font.getData().setScale(2.5f);
+                      layout.setText(font, "STORY MODE");
+                      font.draw(game.batch, layout, cx - layout.width/2, Gdx.graphics.getHeight() - 80);
                       
-                      font.setColor(0f, 0f, 0f, 1f);
-                      String text = ch[1] + (completed ? " OK" : current ? " <<<<" : " LOCK");
-                      layout.setText(font, text);
-                      font.draw(game.batch, layout, cx - layout.width/2, y);
-                  }
-                  
-                  game.batch.setColor(1f, 1f, 1f, 1f);
-                  font.getData().setScale(1.3f);
-                  String reward = game.saveManager.getStoryProgress() >= 4 ? 
-                      "NAGRADA: Dusha Semi razblokirovana!" : 
-                      "Proydi vse 4 glavy dlya Dushi Semi!";
-                  layout.setText(font, reward);
-                  font.draw(game.batch, layout, cx - layout.width/2, 100);
-                  
-                  layout.setText(font, "Tap po glave | Nazad: tap sverhu");
-                  font.draw(game.batch, layout, cx - layout.width/2, 50);
-                  game.batch.end();
-                  
-                  if (Gdx.input.justTouched()) {
-                      float x = Gdx.input.getX();
-                      float y = Gdx.graphics.getHeight() - Gdx.input.getY();
-                      if (y < Gdx.graphics.getHeight() - 150) {
-                          for (int i = 0; i < CharacterData.STORY_CHAPTERS.length; i++) {
-                              float chY = cy + 200 - i * 150;
-                              if (x > cx - 400 && x < cx + 400 && y > chY - 50 && y < chY + 50) {
-                                  if (i <= game.saveManager.getStoryProgress()) {
-                                      if(game.sfxClick != null) game.sfxClick.play();
-                                      game.setScreen(new BattleScreen(game, "story_" + i, CharacterData.STORY_CHAPTERS[i][3]));
-                                  }
-                                  break;
-                              }
-                          }
-                      } else {
-                          if(game.sfxClick != null) game.sfxClick.play();
-                          game.setScreen(new MainMenuScreen(game));
+                      font.getData().setScale(1.5f);
+                      for (int i = 0; i < CharacterData.STORY_CHAPTERS.length; i++) {
+                          String[] ch = CharacterData.STORY_CHAPTERS[i];
+                          float y = cy + 200 - i * 150;
+                          boolean completed = i < game.saveManager.getStoryProgress();
+                          boolean current = i == game.saveManager.getStoryProgress();
+                          
+                          if (completed) game.batch.setColor(0.3f, 0.8f, 0.3f, 1f);
+                          else if (current) game.batch.setColor(1f, 1f, 0.5f, 1f);
+                          else game.batch.setColor(0.5f, 0.5f, 0.5f, 1f);
+                          
+                          game.batch.draw(game.btnPlay, cx - 400, y - 50, 800, 100);
+                          
+                          font.setColor(0f, 0f, 0f, 1f);
+                          String text = ch[1] + (completed ? " OK" : current ? " <<<<" : " LOCK");
+                          layout.setText(font, text);
+                          font.draw(game.batch, layout, cx - layout.width/2, y);
                       }
+                      
+                      game.batch.setColor(1f, 1f, 1f, 1f);
+                      font.getData().setScale(1.2f);
+                      String reward = game.saveManager.getStoryProgress() >= 4 ? 
+                          "REWARD: Dusha Semi unlocked!" : 
+                          "Complete all 4 chapters for Dusha Semi!";
+                      layout.setText(font, reward);
+                      font.draw(game.batch, layout, cx - layout.width/2, 100);
+                      
+                      layout.setText(font, "Tap chapter | Tap top to go back");
+                      font.draw(game.batch, layout, cx - layout.width/2, 50);
+                      game.batch.end();
+                      
+                      if (Gdx.input.justTouched()) {
+                          float x = Gdx.input.getX();
+                          float y = Gdx.graphics.getHeight() - Gdx.input.getY();
+                          if (y < Gdx.graphics.getHeight() - 150) {
+                              for (int i = 0; i < CharacterData.STORY_CHAPTERS.length; i++) {
+                                  float chY = cy + 200 - i * 150;
+                                  if (x > cx - 400 && x < cx + 400 && y > chY - 50 && y < chY + 50) {
+                                      if (i <= game.saveManager.getStoryProgress()) {
+                                          if(game.sfxClick != null) game.sfxClick.play();
+                                          game.setScreen(new BattleScreen(game, "story_" + i, CharacterData.STORY_CHAPTERS[i][3]));
+                                      }
+                                      break;
+                                  }
+                              }
+                          } else {
+                              if(game.sfxClick != null) game.sfxClick.play();
+                              game.setScreen(new MainMenuScreen(game));
+                          }
+                      }
+                  } catch (Throwable t) {
+                      game.setScreen(new CrashScreen(game, t));
                   }
               }
               @Override public void resize(int w, int h) {}
@@ -930,7 +1057,7 @@ jobs:
           }
           JAVAEOF
 
-          # BattleScreen
+          # BattleScreen - ИСПРАВЛЕНО: добавлена обработка тапа при battleOver
           cat > app/src/main/java/com/soulclash/arena/screens/BattleScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
@@ -997,98 +1124,111 @@ jobs:
               
               @Override
               public void render(float delta) {
-                  Gdx.gl.glClearColor(0, 0, 0, 1);
-                  Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
-                  
-                  game.batch.begin();
-                  game.batch.draw(bg, 0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
-                  
-                  float barW = 400, barH = 30;
-                  game.batch.setColor(0.3f, 0.3f, 0.3f, 1f);
-                  game.batch.draw(game.btnPlay, 50, Gdx.graphics.getHeight() - 80, barW, barH);
-                  game.batch.draw(game.btnPlay, Gdx.graphics.getWidth() - 50 - barW, Gdx.graphics.getHeight() - 80, barW, barH);
-                  game.batch.setColor(0.2f, 0.8f, 0.3f, 1f);
-                  game.batch.draw(game.btnPlay, 50, Gdx.graphics.getHeight() - 80, barW * (playerHp / 100f), barH);
-                  game.batch.setColor(0.8f, 0.2f, 0.2f, 1f);
-                  game.batch.draw(game.btnPlay, Gdx.graphics.getWidth() - 50 - barW, Gdx.graphics.getHeight() - 80, barW * (enemyHp / 100f), barH);
-                  
-                  game.batch.setColor(1f, 1f, 1f, 1f);
-                  font.getData().setScale(1.5f);
-                  layout.setText(font, CharacterData.getName(CharacterData.CHARACTERS[playerCharIndex][0]));
-                  font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 90);
-                  layout.setText(font, CharacterData.getName(CharacterData.CHARACTERS[enemyCharIndex][0]));
-                  font.draw(game.batch, layout, Gdx.graphics.getWidth() - 50 - layout.width, Gdx.graphics.getHeight() - 90);
-                  
-                  if (!battleOver) {
+                  try {
+                      Gdx.gl.glClearColor(0, 0, 0, 1);
+                      Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+                      
+                      game.batch.begin();
+                      if (bg != null) game.batch.draw(bg, 0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+                      
+                      float barW = 400, barH = 30;
+                      game.batch.setColor(0.3f, 0.3f, 0.3f, 1f);
+                      game.batch.draw(game.whitePixel, 50, Gdx.graphics.getHeight() - 80, barW, barH);
+                      game.batch.draw(game.whitePixel, Gdx.graphics.getWidth() - 50 - barW, Gdx.graphics.getHeight() - 80, barW, barH);
+                      game.batch.setColor(0.2f, 0.8f, 0.3f, 1f);
+                      game.batch.draw(game.whitePixel, 50, Gdx.graphics.getHeight() - 80, barW * (playerHp / 100f), barH);
+                      game.batch.setColor(0.8f, 0.2f, 0.2f, 1f);
+                      game.batch.draw(game.whitePixel, Gdx.graphics.getWidth() - 50 - barW, Gdx.graphics.getHeight() - 80, barW * (enemyHp / 100f), barH);
+                      
                       game.batch.setColor(1f, 1f, 1f, 1f);
-                      game.batch.draw(game.characterSprites[playerCharIndex], playerX, Gdx.graphics.getHeight() / 2f - 64, 128, 128);
-                      game.batch.draw(game.characterSprites[enemyCharIndex], enemyX, Gdx.graphics.getHeight() / 2f - 64, 128, 128);
-                      
-                      font.getData().setScale(1.3f);
-                      layout.setText(font, "Tap sleva = Ataka | Tap sprava = Spets-udar | Tap sverhu = Nazad");
-                      font.draw(game.batch, layout, Gdx.graphics.getWidth() / 2f - layout.width / 2, 80);
-                  } else {
-                      font.getData().setScale(3f);
-                      font.setColor(1f, 0.84f, 0f, 1f);
-                      layout.setText(font, resultText);
-                      font.draw(game.batch, layout, Gdx.graphics.getWidth() / 2f - layout.width / 2, Gdx.graphics.getHeight() / 2f);
                       font.getData().setScale(1.5f);
-                      font.setColor(1f, 1f, 1f, 1f);
-                      layout.setText(font, "Tap dlya vozvrata v menu");
-                      font.draw(game.batch, layout, Gdx.graphics.getWidth() / 2f - layout.width / 2, Gdx.graphics.getHeight() / 2f - 80);
-                  }
-                  game.batch.end();
-                  
-                  if (!battleOver && Gdx.input.justTouched()) {
-                      float x = Gdx.input.getX();
-                      float y = Gdx.graphics.getHeight() - Gdx.input.getY();
+                      layout.setText(font, CharacterData.getName(CharacterData.CHARACTERS[playerCharIndex][0]));
+                      font.draw(game.batch, layout, 50, Gdx.graphics.getHeight() - 90);
+                      layout.setText(font, CharacterData.getName(CharacterData.CHARACTERS[enemyCharIndex][0]));
+                      font.draw(game.batch, layout, Gdx.graphics.getWidth() - 50 - layout.width, Gdx.graphics.getHeight() - 90);
                       
-                      if (y < 150) {
-                          if(game.sfxClick != null) game.sfxClick.play();
-                          game.setScreen(new MainMenuScreen(game));
-                          return;
-                      }
-                      
-                      if (x < Gdx.graphics.getWidth() / 2f) {
-                          enemyHp -= 10 + (float)Math.random() * 5;
-                          if(game.sfxHit != null) game.sfxHit.play();
-                          enemyX -= 20;
-                          if (enemyX < 800) enemyX = 800;
+                      if (!battleOver) {
+                          game.batch.setColor(1f, 1f, 1f, 1f);
+                          if (game.characterSprites[playerCharIndex] != null) {
+                              game.batch.draw(game.characterSprites[playerCharIndex], playerX, Gdx.graphics.getHeight() / 2f - 64, 128, 128);
+                          }
+                          if (game.characterSprites[enemyCharIndex] != null) {
+                              game.batch.draw(game.characterSprites[enemyCharIndex], enemyX, Gdx.graphics.getHeight() / 2f - 64, 128, 128);
+                          }
+                          
+                          font.getData().setScale(1.2f);
+                          layout.setText(font, "Tap left = Attack | Tap right = Special | Tap TOP = Back");
+                          font.draw(game.batch, layout, Gdx.graphics.getWidth() / 2f - layout.width / 2, 80);
                       } else {
-                          enemyHp -= 20 + (float)Math.random() * 10;
-                          if(game.sfxSpecial != null) game.sfxSpecial.play();
-                          enemyX -= 40;
-                          if (enemyX < 800) enemyX = 800;
+                          font.getData().setScale(3f);
+                          font.setColor(1f, 0.84f, 0f, 1f);
+                          layout.setText(font, resultText);
+                          font.draw(game.batch, layout, Gdx.graphics.getWidth() / 2f - layout.width / 2, Gdx.graphics.getHeight() / 2f);
+                          font.getData().setScale(1.5f);
+                          font.setColor(1f, 1f, 1f, 1f);
+                          layout.setText(font, "Tap to return to menu");
+                          font.draw(game.batch, layout, Gdx.graphics.getWidth() / 2f - layout.width / 2, Gdx.graphics.getHeight() / 2f - 80);
                       }
+                      game.batch.end();
                       
-                      if (enemyHp > 0) {
-                          playerHp -= 5 + (float)Math.random() * 8;
-                          playerX += 15;
-                          if (playerX > 500) playerX = 500;
-                      }
-                      
-                      if (enemyHp <= 0) {
-                          battleOver = true;
-                          resultText = "POBEDA!";
-                          if(game.sfxVictory != null) game.sfxVictory.play();
-                          game.saveManager.addWin();
-                          if (mode.equals("ranked")) game.saveManager.addTrophies(15);
-                          else if (mode.startsWith("story_")) {
-                              int ch = Integer.parseInt(mode.replace("story_", ""));
-                              if (ch == game.saveManager.getStoryProgress()) {
-                                  game.saveManager.setStoryProgress(ch + 1);
-                                  if (ch == 3) {
-                                      game.saveManager.unlockChar("famm_soul");
-                                      resultText = "POBEDA! Dusha Semi razblokirovana!";
+                      // ИСПРАВЛЕНО: разделена обработка касаний для боя и для экрана результата
+                      if (!battleOver && Gdx.input.justTouched()) {
+                          float x = Gdx.input.getX();
+                          float y = Gdx.graphics.getHeight() - Gdx.input.getY();
+                          
+                          if (y > Gdx.graphics.getHeight() - 150) {
+                              if(game.sfxClick != null) game.sfxClick.play();
+                              game.setScreen(new MainMenuScreen(game));
+                              return;
+                          }
+                          
+                          if (x < Gdx.graphics.getWidth() / 2f) {
+                              enemyHp -= 10 + (float)Math.random() * 5;
+                              if(game.sfxHit != null) game.sfxHit.play();
+                              enemyX -= 20;
+                              if (enemyX < 800) enemyX = 800;
+                          } else {
+                              enemyHp -= 20 + (float)Math.random() * 10;
+                              if(game.sfxSpecial != null) game.sfxSpecial.play();
+                              enemyX -= 40;
+                              if (enemyX < 800) enemyX = 800;
+                          }
+                          
+                          if (enemyHp > 0) {
+                              playerHp -= 5 + (float)Math.random() * 8;
+                              playerX += 15;
+                              if (playerX > 500) playerX = 500;
+                          }
+                          
+                          if (enemyHp <= 0) {
+                              battleOver = true;
+                              resultText = "VICTORY!";
+                              if(game.sfxVictory != null) game.sfxVictory.play();
+                              game.saveManager.addWin();
+                              if (mode.equals("ranked")) game.saveManager.addTrophies(15);
+                              else if (mode.startsWith("story_")) {
+                                  int ch = Integer.parseInt(mode.replace("story_", ""));
+                                  if (ch == game.saveManager.getStoryProgress()) {
+                                      game.saveManager.setStoryProgress(ch + 1);
+                                      if (ch == 3) {
+                                          game.saveManager.unlockChar("famm_soul");
+                                          resultText = "VICTORY! Dusha Semi unlocked!";
+                                      }
                                   }
                               }
+                              game.saveManager.createBackup();
+                          } else if (playerHp <= 0) {
+                              battleOver = true;
+                              resultText = "DEFEAT";
+                              if (mode.equals("ranked")) game.saveManager.addTrophies(-5);
                           }
-                          game.saveManager.createBackup();
-                      } else if (playerHp <= 0) {
-                          battleOver = true;
-                          resultText = "PORAZHENIE";
-                          if (mode.equals("ranked")) game.saveManager.addTrophies(-5);
+                      } else if (battleOver && Gdx.input.justTouched()) {
+                          // ИСПРАВЛЕНО: добавлена ветка для возврата в меню после боя
+                          if(game.sfxClick != null) game.sfxClick.play();
+                          game.setScreen(new MainMenuScreen(game));
                       }
+                  } catch (Throwable t) {
+                      game.setScreen(new CrashScreen(game, t));
                   }
               }
               @Override public void resize(int w, int h) {}
@@ -1127,30 +1267,37 @@ jobs:
           ls -lh app/build/outputs/apk/debug/
           apk_size=$(stat -c%s app/build/outputs/apk/debug/app-debug.apk)
           echo "APK Size: $(echo "scale=2; $apk_size / 1048576" | bc) MB"
-          echo "Version: v5.1 Fixed"
+          echo "Version: v5.3 FinalFix"
           echo "========================================="
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: soul-clash-arena-fixed
+          name: soul-clash-arena-finalfix
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v5.1-fixed
-          name: Soul Clash Arena v5.1 Fixed
+          tag_name: v5.3-finalfix
+          name: Soul Clash Arena v5.3 FinalFix
           files: app/build/outputs/apk/debug/app-debug.apk
           body: |
-            ## 🎮 Soul Clash Arena v5.1 Fixed
+            ## Soul Clash Arena v5.3 FinalFix
             
-            ### Исправления:
-            - ✅ Убран тяжёлый heavy_asset_bank.dat (больше нет зависания при старте)
-            - ✅ Пошаговая загрузка ассетов (прогресс-бар реально обновляется)
-            - ✅ Сохранения через Gdx.files.local (работает на всех Android)
-            - ✅ Оптимизированные текстуры 1280x720 (не забивают VRAM)
-            - ✅ Ранговый бой теперь запускает реальную битву
+            ### Fixes in this version:
+            - BattleScreen: added tap handling when battleOver == true to return to main menu
+            - AndroidLauncher: removed killProcess() from UncaughtExceptionHandler to allow CrashScreen to display
+            - All previous fixes from v5.2 DeepFix preserved
+            
+            ### All features:
+            - 7 characters with unique weapons
+            - 4 story chapters with bosses
+            - Ranked battle system
+            - Save system with backups
+            - Visual crash screen with error details
+            - PoT RGBA textures for Mali GPU compatibility
+            - Step-by-step asset loading
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
