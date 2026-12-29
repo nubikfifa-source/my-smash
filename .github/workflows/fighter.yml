@@ -1,4 +1,4 @@
-name: Build Soul Clash Arena Android (Deep Fix v5.3)
+name: Build Soul Clash Arena Android (Native Fix v5.4)
 
 on:
   push:
@@ -125,12 +125,14 @@ jobs:
 
       - name: Generate Project Structure
         run: |
-          rm -rf build gradle settings.gradle build.gradle gradle.properties
+          rm -rf app build gradle settings.gradle build.gradle gradle.properties
           mkdir -p app/src/main/java/com/soulclash/arena/{screens,systems}
           mkdir -p app/src/main/res/mipmap-anydpi-v26
           mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/values
           mkdir -p gradle/wrapper
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          mkdir -p app/src/main/jniLibs/armeabi-v7a
           
           cat > app/src/main/res/values/colors.xml << 'EOF'
           <resources><color name="ic_launcher_background">#0F0F23</color></resources>
@@ -172,17 +174,20 @@ jobs:
               defaultConfig {
                   applicationId "com.soulclash.arena"
                   minSdkVersion 24; targetSdkVersion 34
-                  versionCode 53; versionName "5.3-FinalFix"
+                  versionCode 54; versionName "5.4-NativeFix"
                   ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
               }
               buildTypes { debug { minifyEnabled false } }
               compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-              sourceSets { main { assets.srcDirs = ['src/main/assets'] } }
+              sourceSets {
+                  main {
+                      assets.srcDirs = ['src/main/assets']
+                      jniLibs.srcDirs = ['src/main/jniLibs']
+                  }
+              }
           }
           dependencies {
               implementation 'com.badlogicgames.gdx:gdx-backend-android:1.12.1'
-              implementation 'com.badlogicgames.gdx:gdx-platform:1.12.1:natives-armeabi-v7a'
-              implementation 'com.badlogicgames.gdx:gdx-platform:1.12.1:natives-arm64-v8a'
               implementation 'com.badlogicgames.gdx:gdx:1.12.1'
           }
           EOF
@@ -202,7 +207,50 @@ jobs:
           </manifest>
           EOF
 
-          # AndroidLauncher - ИСПРАВЛЕНО: убран killProcess
+          # === СКАЧИВАНИЕ И РАСПАКОВКА НАТИВНЫХ БИБЛИОТЕК ===
+          echo "=== Downloading LibGDX native libraries ==="
+          
+          NATIVES_DIR="app/src/main/jniLibs"
+          LIBGDX_VERSION="1.12.1"
+          MAVEN_URL="https://repo1.maven.org/maven2/com/badlogicgames/gdx/gdx-platform/${LIBGDX_VERSION}"
+          
+          # Скачиваем JAR с нативами для arm64-v8a
+          echo "Downloading arm64-v8a natives..."
+          wget -q "${MAVEN_URL}/gdx-platform-${LIBGDX_VERSION}-natives-arm64-v8a.jar" -O /tmp/natives-arm64.jar
+          
+          # Скачиваем JAR с нативами для armeabi-v7a
+          echo "Downloading armeabi-v7a natives..."
+          wget -q "${MAVEN_URL}/gdx-platform-${LIBGDX_VERSION}-natives-armeabi-v7a.jar" -O /tmp/natives-armv7.jar
+          
+          # Распаковываем .so файлы
+          echo "Extracting arm64-v8a .so files..."
+          unzip -j -o /tmp/natives-arm64.jar "*.so" -d "${NATIVES_DIR}/arm64-v8a/"
+          
+          echo "Extracting armeabi-v7a .so files..."
+          unzip -j -o /tmp/natives-armv7.jar "*.so" -d "${NATIVES_DIR}/armeabi-v7a/"
+          
+          # Проверяем, что libgdx.so извлечён
+          echo ""
+          echo "=== Verifying extracted .so files ==="
+          echo "arm64-v8a:"
+          ls -la "${NATIVES_DIR}/arm64-v8a/"
+          if [ ! -f "${NATIVES_DIR}/arm64-v8a/libgdx.so" ]; then
+              echo "ERROR: libgdx.so not found in arm64-v8a!"
+              exit 1
+          fi
+          
+          echo ""
+          echo "armeabi-v7a:"
+          ls -la "${NATIVES_DIR}/armeabi-v7a/"
+          if [ ! -f "${NATIVES_DIR}/armeabi-v7a/libgdx.so" ]; then
+              echo "ERROR: libgdx.so not found in armeabi-v7a!"
+              exit 1
+          fi
+          
+          echo ""
+          echo "=== Native libraries ready ==="
+
+          # AndroidLauncher
           cat > app/src/main/java/com/soulclash/arena/AndroidLauncher.java << 'JAVAEOF'
           package com.soulclash.arena;
           import android.os.Bundle;
@@ -223,7 +271,6 @@ jobs:
                                          android.util.Log.getStackTraceString(throwable);
                           logFile.writeString(error, false);
                       } catch (Exception e) { e.printStackTrace(); }
-                      // ИСПРАВЛЕНО: убран killProcess, чтобы CrashScreen мог отобразиться
                   });
                   AndroidApplicationConfiguration config = new AndroidApplicationConfiguration();
                   config.useImmersiveMode = true;
@@ -715,7 +762,7 @@ jobs:
                   
                   font.getData().setScale(1.5f);
                   font.setColor(1f, 1f, 1f, 1f);
-                  layout.setText(font, "v5.3 FinalFix");
+                  layout.setText(font, "v5.4 NativeFix");
                   font.draw(game.batch, layout, cx - layout.width/2, cy + 150);
                   
                   font.getData().setScale(2f);
@@ -1057,7 +1104,7 @@ jobs:
           }
           JAVAEOF
 
-          # BattleScreen - ИСПРАВЛЕНО: добавлена обработка тапа при battleOver
+          # BattleScreen
           cat > app/src/main/java/com/soulclash/arena/screens/BattleScreen.java << 'JAVAEOF'
           package com.soulclash.arena.screens;
           import com.badlogic.gdx.Gdx;
@@ -1171,7 +1218,6 @@ jobs:
                       }
                       game.batch.end();
                       
-                      // ИСПРАВЛЕНО: разделена обработка касаний для боя и для экрана результата
                       if (!battleOver && Gdx.input.justTouched()) {
                           float x = Gdx.input.getX();
                           float y = Gdx.graphics.getHeight() - Gdx.input.getY();
@@ -1223,7 +1269,6 @@ jobs:
                               if (mode.equals("ranked")) game.saveManager.addTrophies(-5);
                           }
                       } else if (battleOver && Gdx.input.justTouched()) {
-                          // ИСПРАВЛЕНО: добавлена ветка для возврата в меню после боя
                           if(game.sfxClick != null) game.sfxClick.play();
                           game.setScreen(new MainMenuScreen(game));
                       }
@@ -1258,6 +1303,36 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
+      - name: Verify native libraries in APK
+        run: |
+          echo ""
+          echo "=== Verifying libgdx.so in final APK ==="
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          
+          echo "Contents of lib/ directory in APK:"
+          unzip -l "${APK_PATH}" | grep "lib/" | grep "\.so$" || true
+          
+          echo ""
+          echo "Checking for libgdx.so in arm64-v8a:"
+          if unzip -l "${APK_PATH}" | grep -q "lib/arm64-v8a/libgdx.so"; then
+              echo "✅ lib/arm64-v8a/libgdx.so FOUND in APK"
+          else
+              echo "❌ lib/arm64-v8a/libgdx.so NOT FOUND in APK!"
+              exit 1
+          fi
+          
+          echo ""
+          echo "Checking for libgdx.so in armeabi-v7a:"
+          if unzip -l "${APK_PATH}" | grep -q "lib/armeabi-v7a/libgdx.so"; then
+              echo "✅ lib/armeabi-v7a/libgdx.so FOUND in APK"
+          else
+              echo "❌ lib/armeabi-v7a/libgdx.so NOT FOUND in APK!"
+              exit 1
+          fi
+          
+          echo ""
+          echo "=== All native libraries verified ==="
+
       - name: Final Report
         run: |
           echo ""
@@ -1267,29 +1342,29 @@ jobs:
           ls -lh app/build/outputs/apk/debug/
           apk_size=$(stat -c%s app/build/outputs/apk/debug/app-debug.apk)
           echo "APK Size: $(echo "scale=2; $apk_size / 1048576" | bc) MB"
-          echo "Version: v5.3 FinalFix"
+          echo "Version: v5.4 NativeFix"
           echo "========================================="
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: soul-clash-arena-finalfix
+          name: soul-clash-arena-nativefix
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Create Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v5.3-finalfix
-          name: Soul Clash Arena v5.3 FinalFix
+          tag_name: v5.4-nativefix
+          name: Soul Clash Arena v5.4 NativeFix
           files: app/build/outputs/apk/debug/app-debug.apk
           body: |
-            ## Soul Clash Arena v5.3 FinalFix
+            ## Soul Clash Arena v5.4 NativeFix
             
-            ### Fixes in this version:
-            - BattleScreen: added tap handling when battleOver == true to return to main menu
-            - AndroidLauncher: removed killProcess() from UncaughtExceptionHandler to allow CrashScreen to display
-            - All previous fixes from v5.2 DeepFix preserved
+            ### Critical Fix:
+            - Fixed `SharedLibraryLoadRuntimeException: Couldn't load shared library 'gdx'`
+            - Native .so libraries (libgdx.so, etc.) are now extracted from LibGDX JARs and placed in jniLibs/
+            - Verified libgdx.so presence in final APK for both arm64-v8a and armeabi-v7a
             
             ### All features:
             - 7 characters with unique weapons
